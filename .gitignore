@@ -1,0 +1,166 @@
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+
+# LangGraph local persistence
+.langgraph_api/
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+*.log
+logs/
+
+# Runtime data
+/workspace/
+uploads/
+outputs/
+artifacts/
+
+# Frontend
+node_modules/
+.next/
+out/
+
+# Temporary files
+*.tmp
+*.bak
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+
+# ==================================================
+# 1. Secrets and local configuration
+# ==================================================
+
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+*.pem
+*.key
+*.p12
+*.pfx
+
+credentials.json
+secrets.json
+
+# ==================================================
+# 2. Python
+# ==================================================
+
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+.venv/
+venv/
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ==================================================
+# 3. LangGraph persistence
+# ==================================================
+
+.langgraph_api/
+.langgraph_checkpoint*.pckl
+
+# ==================================================
+# 4. AILab runtime storage
+# ==================================================
+
+/workspace_storage/
+
+# ==================================================
+# 5. Local MCP and Skill installations
+# ==================================================
+
+/mcp_library/installed.json
+/mcp_library/tool_cache/
+/skill_library/
+
+# ==================================================
+# 6. Private knowledge documents
+# ==================================================
+
+/knowledge_base/
+
+# ==================================================
+# 7. Infrastructure persistent data
+# ==================================================
+
+/infrastructure/milvus/volumes/
+
+# ==================================================
+# 8. Frontend
+# ==================================================
+
+node_modules/
+.next/
+.turbo/
+.pnpm-store/
+.vercel/
+
+out/
+*.tsbuildinfo
+
+# ==================================================
+# 9. Build artifacts
+# ==================================================
+
+build/
+dist/
+
+# ==================================================
+# 10. Logs and temporary files
+# ==================================================
+
+*.log
+*.tmp
+logs/
+
+# ==================================================
+# 11. IDE and OS
+# ==================================================
+
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ==================================================
+# 12. Development audit exports
+# ==================================================
+
+batch0_sources.txt
+
+# ==================================================
+# 13. Generated test outputs and temporary exports
+# ==================================================
+
+/backend/batch0_agent_sources.txt
+/backend/tests/sandbox/_test_output/
+/backend/training_loss.png

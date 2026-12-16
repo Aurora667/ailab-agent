@@ -1,0 +1,10 @@
+{
+    "dependencies": ["."],
+    "graphs": {
+        "ailab_agent": "./agent.py:agent"
+    },
+    "env": "../../.env",
+    "http": {
+        "app": "./api/knowledge_api.py:app"
+    }
+}

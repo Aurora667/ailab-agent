@@ -1,0 +1,13 @@
+"""Shared AILab PTC configuration."""
+
+PTC_TOOL_NAME = "run_code"
+
+PTC_MODE = "call"
+
+PTC_TIMEOUT_SECONDS = 10.0
+
+PTC_MEMORY_LIMIT = 64 * 1024 * 1024
+
+PTC_MAX_CALLS = 20
+
+PTC_MAX_RESULT_CHARS = 8000

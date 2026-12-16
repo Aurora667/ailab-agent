@@ -1,0 +1,151 @@
+{
+    "task_type": "regression",
+    "shared_parameters": {
+        "test_size": {
+            "type": "enum", "default": 0.2,
+            "options": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9],
+            "description": "测试集比例"
+        },
+        "cv": {
+            "type": "int", "default": 5, "min": 3, "max": 20,
+            "active_when": {"cv_method": ["KFold"]},
+            "inactive_value": null,
+            "description": "交叉验证折数"
+        },
+        "cv_method": {
+            "type": "enum", "default": "KFold",
+            "options": ["KFold", "LeaveOneOut"],
+            "description": "交叉验证方法"
+        },
+        "random_state": {
+            "type": "int", "default": 42, "min": 0, "max": 1000,
+            "description": "随机种子"
+        },
+        "file_name": {
+            "type": "str", "default": "result",
+            "description": "结果保存文件名，不含扩展名"
+        },
+        "n_features": {
+            "type": "int", "default": 8, "min": 2, "max": 50,
+            "description": "特征选择数量"
+        },
+        "optimization_method": {
+            "type": "enum", "default": "no_optimization",
+            "options": ["no_optimization", "random_search", "bayesian_search", "grid_search"],
+            "description": "超参数优化方法"
+        }
+    },
+    "models": {
+        "svm": {
+            "parameters": {
+                "C": {
+                    "type": "float", "default": 1.0,
+                    "min": 0.0001, "max": 100, "precision": 5,
+                    "description": "正则化参数"
+                },
+                "kernel": {
+                    "type": "enum", "default": "rbf",
+                    "options": ["linear", "poly", "rbf"],
+                    "description": "核函数类型"
+                },
+                "gamma": {
+                    "type": "enum_or_float", "default": "scale",
+                    "options": ["scale", "auto"],
+                    "min": 0.0001, "max": 100, "precision": 5,
+                    "active_when": {"kernel": ["rbf", "poly"]},
+                    "inactive_value": null,
+                    "description": "核函数参数"
+                },
+                "degree": {
+                    "type": "enum", "default": 3,
+                    "options": [2, 3, 4],
+                    "active_when": {"kernel": ["poly"]},
+                    "inactive_value": null,
+                    "description": "多项式核函数次数"
+                }
+            }
+        },
+        "random_forest": {
+            "parameters": {
+                "n_estimators": {
+                    "type": "int", "default": 100, "min": 10, "max": 1000,
+                    "description": "树的数量"
+                },
+                "max_depth": {
+                    "type": "int", "default": 10, "min": 1, "max": 50,
+                    "description": "树的最大深度"
+                },
+                "max_features": {
+                    "type": "enum", "default": "sqrt",
+                    "options": ["sqrt", "log2", null],
+                    "description": "每次分裂考虑的最大特征数"
+                },
+                "min_samples_split": {
+                    "type": "int", "default": 2, "min": 2, "max": 20,
+                    "description": "内部节点分裂所需的最小样本数"
+                },
+                "min_samples_leaf": {
+                    "type": "int", "default": 1, "min": 1, "max": 20,
+                    "description": "叶节点最小样本数"
+                },
+                "criterion": {
+                    "type": "enum", "default": "squared_error",
+                    "options": ["squared_error", "absolute_error"],
+                    "description": "回归误差评估方式"
+                }
+            }
+        },
+        "xgboost": {
+            "parameters": {
+                "n_estimators": {
+                    "type": "int", "default": 100, "min": 10, "max": 1000,
+                    "description": "树的数量"
+                },
+                "max_depth": {
+                    "type": "int", "default": 10, "min": 1, "max": 50,
+                    "description": "树的最大深度"
+                },
+                "learning_rate": {
+                    "type": "float", "default": 0.3,
+                    "min": 0.01, "max": 0.3, "precision": 2,
+                    "description": "学习率"
+                },
+                "subsample": {
+                    "type": "float", "default": 1.0,
+                    "min": 0.1, "max": 1.0, "precision": 1,
+                    "description": "子样本比例"
+                },
+                "colsample_bytree": {
+                    "type": "float", "default": 1.0,
+                    "min": 0, "max": 1.0, "precision": 1,
+                    "description": "每棵树使用的特征子样本比例"
+                },
+                "gamma": {
+                    "type": "float", "default": 0.0,
+                    "min": 0, "max": 10, "precision": 1,
+                    "description": "最小损失减少值"
+                },
+                "reg_alpha": {
+                    "type": "float", "default": 0.0,
+                    "min": 0, "max": 100, "precision": 3,
+                    "description": "L1正则化系数"
+                },
+                "reg_lambda": {
+                    "type": "float", "default": 1.0,
+                    "min": 0, "max": 100, "precision": 3,
+                    "description": "L2正则化系数"
+                },
+                "scoring": {
+                    "type": "enum", "default": "neg_mean_squared_error",
+                    "options": [
+                        "neg_mean_squared_error",
+                        "neg_root_mean_squared_error",
+                        "r2",
+                        "neg_mean_absolute_error"
+                    ],
+                    "description": "模型评估指标"
+                }
+            }
+        }
+    }
+}

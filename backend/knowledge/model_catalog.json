@@ -1,0 +1,38 @@
+{
+    "version": "1.0.0",
+    "execution_mode": "mock",
+    "supported_optimization_methods": [
+        "no_optimization"
+    ],
+    "task_types": {
+        "classification": "分类任务",
+        "regression": "回归任务",
+        "unsupervised": "无监督学习"
+    },
+    "models": {
+        "svm": {
+            "name": "Support Vector Machine",
+            "name_zh": "支持向量机",
+            "aliases": ["SVM", "支持向量机", "SVC", "SVR"],
+            "task_types": ["classification", "regression"],
+            "description": "基于最大间隔和核函数的机器学习模型，适合中小规模数据集。",
+            "url": "https://scikit-learn.org/stable/modules/svm.html"
+        },
+        "random_forest": {
+            "name": "Random Forest",
+            "name_zh": "随机森林",
+            "aliases": ["RF", "Random Forest", "随机森林"],
+            "task_types": ["classification", "regression"],
+            "description": "通过集成多棵决策树完成预测，具有较好的鲁棒性。",
+            "url": "https://scikit-learn.org/stable/modules/ensemble.html#random-forests"
+        },
+        "xgboost": {
+            "name": "XGBoost",
+            "name_zh": "极端梯度提升",
+            "aliases": ["XGB", "XGBoost", "极端梯度提升"],
+            "task_types": ["classification", "regression"],
+            "description": "基于梯度提升的集成学习模型，适合结构化表格数据。",
+            "url": "https://xgboost.readthedocs.io/en/stable/"
+        }
+    }
+}

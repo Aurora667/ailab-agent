@@ -1,0 +1,21 @@
+# Agent Framework
+deepagents==0.7.32
+langchain
+langchain-core
+langgraph
+
+# Model Provider
+langchain-deepseek
+
+# Agent Server
+langgraph-cli[inmem]
+
+# Observability
+langfuse
+
+# Configuration and Validation
+python-dotenv
+pydantic
+
+# Windows Compatibility
+colorama; sys_platform == "win32"

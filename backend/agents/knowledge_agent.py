@@ -1,0 +1,497 @@
+"""AILab Knowledge Agent.
+
+独立完成企业知识库查询与证据整理。
+
+通过 Agent-as-Tool 模式向 Supervisor 返回：
+1. 精简的知识结论与选定证据。
+2. 真实 Citation Artifact。
+
+不修改原有 RAG Pipeline。
+"""
+from langchain.tools import ToolRuntime
+
+from ptc.artifact_bridge import (
+    SCOPE_KEY,
+    require_artifact_scope,
+    publish_artifact,
+)
+import json
+import re
+
+from copy import deepcopy
+
+from langchain.agents import create_agent
+
+from langchain.tools import tool
+
+from langchain_core.messages import (
+    AIMessage,
+    HumanMessage,
+    ToolMessage,
+)
+
+from langchain_core.runnables import RunnableConfig
+
+from settings import load_prompt
+
+from tools.rag_tools import search_knowledge
+
+
+# ==================================================
+# 1. 引用协议
+# ==================================================
+
+CITATION_ARTIFACT_TYPE = (
+    "ailab_knowledge_citations"
+)
+
+CITATION_ID_PATTERN = re.compile(
+    r"^S[0-9a-f]{12}_[1-9]\d*$"
+)
+
+CITATION_GROUP_PATTERN = re.compile(
+    r"\[\[([^\[\]\r\n]+)\]\]"
+)
+
+
+# ==================================================
+# 2. 构建独立 Knowledge Agent
+# ==================================================
+
+def build_knowledge_agent(model):
+
+    agent = create_agent(
+
+        model=model,
+
+        name="knowledge-agent",
+
+        system_prompt=load_prompt(
+            "knowledge.md"
+        ),
+
+        tools=[
+            search_knowledge,
+        ],
+
+        # 子 Agent 不维护独立的长期对话历史
+        checkpointer=False,
+
+    )
+
+    return agent
+
+
+# ==================================================
+# 3. 提取真实检索证据
+# ==================================================
+
+def collect_citations(
+    messages: list,
+) -> dict:
+
+    citations = {}
+
+    conflicts = set()
+
+    search_ids = []
+
+    retrieval_ms = 0.0
+
+    for message in messages:
+
+        # 只读取真实的工具消息
+        if not isinstance(
+            message,
+            ToolMessage,
+        ):
+            continue
+
+        if message.name != "search_knowledge":
+            continue
+
+        if message.status != "success":
+            continue
+
+        artifact = message.artifact
+
+        if not isinstance(artifact, dict):
+            continue
+
+        if artifact.get("type") != (
+            CITATION_ARTIFACT_TYPE
+        ):
+            continue
+
+        evidence_map = artifact.get(
+            "citations",
+            {},
+        )
+
+        if not isinstance(evidence_map, dict):
+            continue
+
+        search_id = artifact.get("search_id")
+
+        if isinstance(search_id, str):
+
+            if search_id not in search_ids:
+                search_ids.append(search_id)
+
+        elapsed = artifact.get(
+            "retrieval_ms",
+            0,
+        )
+
+        if isinstance(elapsed, (int, float)):
+            retrieval_ms += elapsed
+
+        for citation_id, evidence in evidence_map.items():
+
+            if not isinstance(citation_id, str):
+                continue
+
+            if not CITATION_ID_PATTERN.fullmatch(
+                citation_id
+            ):
+                continue
+
+            if not isinstance(evidence, dict):
+                continue
+
+            if evidence.get(
+                "citation_id"
+            ) != citation_id:
+                continue
+
+            if citation_id in conflicts:
+                continue
+
+            # 防止同一个编号指向不同证据
+            previous = citations.get(citation_id)
+
+            if previous is not None:
+
+                if previous != evidence:
+
+                    citations.pop(
+                        citation_id,
+                        None,
+                    )
+
+                    conflicts.add(citation_id)
+
+                    continue
+
+            citations[citation_id] = deepcopy(
+                evidence
+            )
+
+    return {
+
+        "citations": citations,
+
+        "search_ids": search_ids,
+
+        "retrieval_ms": round(
+            retrieval_ms,
+            2,
+        ),
+
+    }
+
+
+# ==================================================
+# 4. 提取子 Agent 最终知识结论
+# ==================================================
+
+def extract_final_answer(
+    messages: list,
+) -> str:
+
+    if not messages:
+        return ""
+
+    message = messages[-1]
+
+    # 必须是真正完成的 AIMessage
+    if not isinstance(message, AIMessage):
+        return ""
+
+    if message.tool_calls:
+        return ""
+
+    content = message.content
+
+    if isinstance(content, str):
+        return content.strip()
+
+    if isinstance(content, list):
+
+        return "\n".join(
+
+            block["text"]
+
+            for block in content
+
+            if isinstance(block, dict)
+
+            and block.get("type") == "text"
+
+            and isinstance(
+                block.get("text"),
+                str,
+            )
+
+        ).strip()
+
+    return ""
+
+
+# ==================================================
+# 5. 提取并验证引用编号
+# ==================================================
+
+def extract_citation_ids(
+    answer: str,
+) -> list[str]:
+
+    result = []
+
+    for match in (
+        CITATION_GROUP_PATTERN.finditer(answer)
+    ):
+
+        for citation_id in match.group(1).split(","):
+
+            citation_id = citation_id.strip()
+
+            if not CITATION_ID_PATTERN.fullmatch(
+                citation_id
+            ):
+
+                raise ValueError(
+                    "Invalid citation ID format."
+                )
+
+            if citation_id not in result:
+                result.append(citation_id)
+
+    return result
+
+
+# ==================================================
+# 6. Citation Bridge
+# ==================================================
+
+def build_knowledge_result(
+    question: str,
+    messages: list,
+) -> tuple[str, dict]:
+
+    # 从真实工具消息中提取引用
+    collected = collect_citations(messages)
+
+    all_citations = collected["citations"]
+
+    # 提取子 Agent 的最终回答
+    answer = extract_final_answer(messages)
+
+    # 父 Agent 接收的 Artifact
+    artifact = {
+
+        "type": CITATION_ARTIFACT_TYPE,
+
+        "query": question,
+
+        "search_ids": collected["search_ids"],
+
+        "retrieval_ms": collected["retrieval_ms"],
+
+        "citations": {},
+
+    }
+
+    # 单次检索时兼容原有 search_id 字段
+    if len(collected["search_ids"]) == 1:
+
+        artifact["search_id"] = (
+            collected["search_ids"][0]
+        )
+
+    if not answer:
+
+        return (
+            "知识库子 Agent 未能生成完整的查询结果。",
+            artifact,
+        )
+
+    try:
+
+        selected_ids = extract_citation_ids(
+            answer
+        )
+
+    except ValueError:
+
+        return (
+            "知识库子 Agent 返回了无效引用编号，"
+            "当前结果不能作为已验证的企业知识依据。",
+            artifact,
+        )
+
+    # 没有真实引用，不向 Supervisor 提供
+    # 无依据的企业知识结论
+    if not selected_ids:
+
+        return (
+            "本次知识查询未形成带有效引用的结论。"
+            "请勿将其视为已验证的企业知识。",
+            artifact,
+        )
+
+    # 校验引用确实来自本次真实检索
+    if any(
+
+        citation_id not in all_citations
+
+        for citation_id in selected_ids
+
+    ):
+
+        return (
+            "知识库子 Agent 的部分引用无法匹配真实证据，"
+            "当前结论未通过引用真实性校验。",
+            artifact,
+        )
+
+    # 只转发子 Agent 实际采用的真实证据
+    selected_citations = {
+
+        citation_id: all_citations[citation_id]
+
+        for citation_id in selected_ids
+
+    }
+
+    artifact["citations"] = selected_citations
+
+    # 给 Supervisor 提供必要的原文证据
+    # 避免只有子 Agent 的总结，无法核对原文
+    evidence_context = [
+
+        {
+
+            "source_id": citation_id,
+
+            "document": evidence.get("title", ""),
+
+            "section": evidence.get("section", ""),
+
+            "content": evidence.get("quote", ""),
+
+        }
+
+        for citation_id, evidence
+        in selected_citations.items()
+
+    ]
+
+    content = json.dumps(
+
+        {
+
+            "agent": "knowledge-agent",
+
+            "question": question,
+
+            "conclusion": answer,
+
+            "evidence": evidence_context,
+
+        },
+
+        ensure_ascii=False,
+
+    )
+
+    return content, artifact
+
+
+# ==================================================
+# 7. 封装为 Supervisor 可调用的工具
+# ==================================================
+
+def build_knowledge_agent_tool(model):
+
+    knowledge_agent = build_knowledge_agent(
+        model
+    )
+
+    @tool(
+        "query_knowledge_agent",
+        response_format="content_and_artifact",
+    )
+    async def query_knowledge_agent(
+        question: str,
+        config: RunnableConfig,
+        runtime: ToolRuntime = None,
+    ) -> tuple[str, dict]:
+        """查询 AILab 企业内部知识库。
+
+        适用于企业内部技术规范、建模制度、
+        数据预处理要求、GPU 资源管理、
+        实验产物管理及知识库文档查询。
+
+        输入完整的知识查询任务及相关上下文。
+        返回知识结论和真实引用证据。
+
+        不负责查询平台实时支持的模型参数，
+        不执行建模或训练任务。
+        """
+
+        require_artifact_scope(
+            runtime,
+            "query_knowledge_agent",
+        )
+
+        child_config = dict(config)
+
+        configurable = dict(
+            child_config.get("configurable", {})
+        )
+
+        configurable.pop(
+            SCOPE_KEY,
+            None,
+        )
+
+        child_config["configurable"] = configurable
+
+        result = await knowledge_agent.ainvoke(
+            {
+                "messages": [
+                    HumanMessage(
+                        content=question
+                    )
+                ]
+            },
+            config=child_config,
+        )
+
+        content, artifact = build_knowledge_result(
+            question=question,
+            messages=result["messages"],
+        )
+
+        # 保存已经经过原有 Citation Bridge
+        # 真实性校验的引用证据。
+        publish_artifact(
+            runtime=runtime,
+            tool_name="query_knowledge_agent",
+            artifact=artifact,
+        )
+
+        return content, artifact
+
+    return query_knowledge_agent
