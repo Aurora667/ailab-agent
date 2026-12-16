@@ -188,10 +188,18 @@ def build_workspace_agent(
 
 def build_workspace_message(
     task: str,
-    filename: str,
-    file_id: str,
+    filename: str | None = None,
+    file_id: str | None = None,
     mode: str = "artifact",
 ) -> HumanMessage:
+
+    # 源文件名称和远程文件 ID 必须同时存在，
+    # 或者同时不存在。
+    if (filename is None) != (file_id is None):
+
+        raise ValueError(
+            "filename and file_id must be provided together"
+        )
 
     if mode == "analysis":
 
@@ -206,15 +214,46 @@ def build_workspace_message(
             "不要为了完成任务而额外创建产物。"
         )
 
-    else:
+    elif mode == "artifact":
 
         mode_prompt = (
             "当前任务模式：artifact。\n"
-            "必须真实执行必要的文件处理操作，"
+            "必须真实执行必要的文件生成或处理操作，"
             "完成结果验证，"
             "并将最终交付文件保存到 /output/。\n"
             "仅返回代码或文字说明不能视为完成。"
         )
+
+    else:
+
+        raise ValueError(
+            f"Unsupported workspace mode: {mode}"
+        )
+
+    # ==============================================
+    # 1. 无源文件任务
+    # ==============================================
+
+    if filename is None:
+
+        prompt = (
+            f"用户任务：\n{task}\n\n"
+            "当前任务没有指定原始输入文件。\n"
+            "请根据用户提供的需求、数据和必要的历史上下文，"
+            "自主完成计算或文件生成。\n"
+            "不要假设 /input/ 中存在源文件，"
+            "也不要编造不存在的文件。\n"
+            "请根据用户任务按需选择合适的 Skill。\n\n"
+            + mode_prompt
+        )
+
+        return HumanMessage(
+            content=prompt,
+        )
+
+    # ==============================================
+    # 2. 原有的源文件任务
+    # ==============================================
 
     prompt = (
         f"用户任务：\n{task}\n\n"

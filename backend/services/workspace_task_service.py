@@ -456,23 +456,42 @@ class WorkspaceTaskService:
         agent_config=None,
     ):
 
+
         started = time.perf_counter()
 
         remote_file_id = None
 
-        # 先检查本地文件权限，再进行远程上传。
-        (
-            metadata,
-            original,
-            source_upload_ids,
-            source_artifact,
-        ) = self._resolve_source(
-            user_id,
-            thread_id,
-            request.source,
-        )
+        filename = None
+        original = None
 
-        filename = metadata["filename"]
+        source_upload_ids = []
+        source_artifact = None
+
+        input_files: dict[str, bytes] = {}
+
+        # 有源文件任务：保留原有文件权限检查。
+        if request.source is not None:
+
+            (
+                metadata,
+                original,
+                source_upload_ids,
+                source_artifact,
+            ) = self._resolve_source(
+                user_id,
+                thread_id,
+                request.source,
+            )
+
+            filename = metadata["filename"]
+
+            input_files[filename] = original
+
+        else:
+
+            logger.info(
+                "[Workspace] Source-free task"
+            )
 
         restored_from = None
 
@@ -517,46 +536,49 @@ class WorkspaceTaskService:
 
         try:
 
-            # 1. 准备模型请求文件
-            model_filename, model_content = (
-                prepare_model_file(
+
+            # 1. 仅在存在源文件时准备并上传模型文件。
+            if request.source is not None:
+
+                model_filename, model_content = (
+                    prepare_model_file(
+                        filename,
+                        original,
+                    )
+                )
+
+                logger.info(
+                    "[Workspace] Model input: %s -> %s, "
+                    "%s -> %s bytes",
                     filename,
-                    original,
-                )
-            )
-
-            logger.info(
-                "[Workspace] Model input: %s -> %s, "
-                "%s -> %s bytes",
-                filename,
-                model_filename,
-                len(original),
-                len(model_content),
-            )
-
-            # 2. 上传模型请求文件
-            remote_file_id = (
-                files_client.upload_file(
                     model_filename,
-                    model_content,
+                    len(original),
+                    len(model_content),
                 )
-            )
-            image_registry.seed_source(
-                filename=filename,
-                original=original,
-                file_id=remote_file_id,
-            )
-            logger.info(
-                "[Workspace] Remote file uploaded"
-            )
 
-            # 2. 创建独立 Sandbox
+                remote_file_id = (
+                    files_client.upload_file(
+                        model_filename,
+                        model_content,
+                    )
+                )
+
+                image_registry.seed_source(
+                    filename=filename,
+                    original=original,
+                    file_id=remote_file_id,
+                )
+
+                logger.info(
+                    "[Workspace] Remote file uploaded"
+                )
+
+            # 2. 创建独立 Workspace Backend。
+            # 无源文件任务使用空 input_files。
             backend = create_workspace_backend(
                 execution_plan=self.execution_plan,
                 runtime_python=self.runtime_python,
-                input_files={
-                    filename: original,
-                },
+                input_files=input_files,
                 skills_dir=WORKSPACE_SKILLS_DIR,
             )
 
@@ -654,19 +676,22 @@ class WorkspaceTaskService:
                         "finish normally"
                     )
 
-                # 7. 验证原始文件没有改变
-                source = backend.download_files([
-                    f"/input/{filename}",
-                ])[0]
 
-                if (
-                    source.error is not None
-                    or source.content != original
-                ):
+                # 7. 有源文件时验证原始文件完整性。
+                if request.source is not None:
 
-                    raise RuntimeError(
-                        "Original file integrity failed"
-                    )
+                    source = backend.download_files([
+                        f"/input/{filename}",
+                    ])[0]
+
+                    if (
+                        source.error is not None
+                        or source.content != original
+                    ):
+
+                        raise RuntimeError(
+                            "Original file integrity failed"
+                        )
 
                 require_artifact = request.mode == "artifact"
 

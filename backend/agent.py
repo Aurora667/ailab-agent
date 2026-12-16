@@ -10,7 +10,7 @@ from settings import (
     create_observability,
 )
 
-from agents.supervisor import build_supervisor
+from agents.main_agent import build_main_agent
 
 
 logger = logging.getLogger(__name__)
@@ -40,14 +40,14 @@ os.environ["AILAB_PTC_ARTIFACTS"] = "1"
 
 
 # ============================================================
-# 4. Build static PTC Supervisor
+# 4. Build Main Agent
 # ============================================================
 
 logger.info(
-    "[AILab] Building PTC Supervisor"
+    "[AILab] Building PTC Main Agent"
 )
 
-agent = build_supervisor(
+agent = build_main_agent(
     model,
     tool_calling_mode="ptc",
 ).with_config(

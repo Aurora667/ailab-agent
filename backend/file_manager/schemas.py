@@ -50,6 +50,7 @@ class SnapshotReference(BaseModel):
     )
 
 
+
 class WorkspaceTaskRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
@@ -59,7 +60,7 @@ class WorkspaceTaskRequest(BaseModel):
         max_length=20000,
     )
 
-    source: FileReference
+    source: FileReference | None = None
 
     mode: Literal["analysis", "artifact"] = "artifact"
 

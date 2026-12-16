@@ -296,26 +296,31 @@ def resolve_workspace_execution_plan(
 )
 async def run_workspace_agent(
     task: str,
-    source: WorkspaceToolSource,
     runtime: ToolRuntime,
+    source: WorkspaceToolSource | None = None,
     restore: SnapshotReference | None = None,
     mode: Literal["analysis", "artifact"] = "artifact",
 ):
-    """委派 Workspace Agent 处理真实用户文件。
+
+    """委派 Workspace Agent 完成真实文件处理和计算任务。
 
     支持 Excel、CSV、TXT、Markdown、JSON 和静态图片。
 
     适用于文件理解、数据分析、图片分析、文件修改、
-    清洗、统计、绘图、格式转换及生成真实文件。
+    清洗、统计、绘图、格式转换及从零生成真实文件。
 
     Args:
         task:
-            忠实描述用户需要完成的任务。
+            忠实描述用户需要完成的任务，
+            包含必要的数据、约束和交付要求。
         source:
-            真实文件引用，只需要 kind 和 file_id。
+            可选的真实源文件引用。
             原始上传文件使用 kind=upload。
             历史生成文件使用 kind=artifact。
+            只需要 kind 和 file_id。
             历史产物所属 task_id 由后端自动解析。
+            不依赖已有文件的任务可以省略 source。
+            需要处理已有文件时必须提供真实文件引用，
             不得编造文件 ID。
         restore:
             可选的历史任务内部文件恢复信息。
@@ -362,11 +367,15 @@ async def run_workspace_agent(
 
         # 统一解析上传文件或历史生成文件。
         # 支持 Native 和 PTC Artifact。
-        resolved_source = resolve_workspace_source(
-            source=source,
-            runtime=runtime,
-            thread_id=thread_id,
-        )
+        resolved_source = None
+
+        if source is not None:
+
+            resolved_source = resolve_workspace_source(
+                source=source,
+                runtime=runtime,
+                thread_id=thread_id,
+            )
 
         request = WorkspaceTaskRequest(
             task=task,
@@ -383,7 +392,11 @@ async def run_workspace_agent(
             "[Workspace Bridge] thread=%s, source=%s, "
             "mode=%s, execution_plan=%s",
             thread_id,
-            request.source.kind,
+            (
+                request.source.kind
+                if request.source is not None
+                else "none"
+            ),
             request.mode,
             execution_plan,
         )
