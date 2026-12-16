@@ -12,12 +12,27 @@ from langchain.tools import ToolRuntime
 
 from ptc.artifact_bridge import (
     SCOPE_KEY,
+    PTCArtifactMiddleware,
     require_artifact_scope,
     publish_artifact,
+    iter_message_artifacts,
 )
 import json
 import re
+from langchain_quickjs import (
+    CodeInterpreterMiddleware,
+)
 
+from ptc.config import (
+    PTC_TOOL_NAME,
+    PTC_MODE,
+    PTC_TIMEOUT_SECONDS,
+    PTC_MEMORY_LIMIT,
+)
+
+from ptc.tool_visibility import (
+    PTCOnlyVisibilityMiddleware,
+)
 from copy import deepcopy
 
 from langchain.agents import create_agent
@@ -57,8 +72,45 @@ CITATION_GROUP_PATTERN = re.compile(
 # ==================================================
 # 2. 构建独立 Knowledge Agent
 # ==================================================
+def build_knowledge_ptc_middleware():
+
+    return CodeInterpreterMiddleware(
+        tool_name=PTC_TOOL_NAME,
+
+        ptc=[
+            search_knowledge.name,
+        ],
+
+        subagents=False,
+
+        mode=PTC_MODE,
+
+        timeout=PTC_TIMEOUT_SECONDS,
+
+        memory_limit=PTC_MEMORY_LIMIT,
+
+        max_ptc_calls=8,
+
+        max_result_chars=24000,
+    )
+
 
 def build_knowledge_agent(model):
+
+    middleware = [
+
+        # Capture trusted retrieval artifacts.
+        PTCArtifactMiddleware(),
+
+        # Generate PTC API Reference and execute JS.
+        build_knowledge_ptc_middleware(),
+
+        # Hide native retrieval schema from the LLM.
+        PTCOnlyVisibilityMiddleware(
+            tool_name=PTC_TOOL_NAME,
+        ),
+
+    ]
 
     agent = create_agent(
 
@@ -74,18 +126,16 @@ def build_knowledge_agent(model):
             search_knowledge,
         ],
 
-        # 子 Agent 不维护独立的长期对话历史
+        middleware=middleware,
+
         checkpointer=False,
 
     )
 
     return agent
-
-
 # ==================================================
 # 3. 提取真实检索证据
 # ==================================================
-
 def collect_citations(
     messages: list,
 ) -> dict:
@@ -98,30 +148,26 @@ def collect_citations(
 
     retrieval_ms = 0.0
 
-    for message in messages:
+    # Only trust successful tool messages.
+    successful_messages = [
 
-        # 只读取真实的工具消息
-        if not isinstance(
-            message,
-            ToolMessage,
-        ):
-            continue
+        message
 
-        if message.name != "search_knowledge":
-            continue
+        for message in messages
 
-        if message.status != "success":
-            continue
+        if isinstance(message, ToolMessage)
 
-        artifact = message.artifact
+        and message.status == "success"
 
-        if not isinstance(artifact, dict):
-            continue
+    ]
 
-        if artifact.get("type") != (
-            CITATION_ARTIFACT_TYPE
-        ):
-            continue
+    # Supports both native and PTC artifacts.
+    artifacts = iter_message_artifacts(
+        successful_messages,
+        "search_knowledge",
+    )
+
+    for artifact in artifacts:
 
         evidence_map = artifact.get(
             "citations",
@@ -133,9 +179,17 @@ def collect_citations(
 
         search_id = artifact.get("search_id")
 
+        # Avoid counting the same retrieval twice.
+        is_new_search = True
+
         if isinstance(search_id, str):
 
-            if search_id not in search_ids:
+            if search_id in search_ids:
+
+                is_new_search = False
+
+            else:
+
                 search_ids.append(search_id)
 
         elapsed = artifact.get(
@@ -143,9 +197,14 @@ def collect_citations(
             0,
         )
 
-        if isinstance(elapsed, (int, float)):
+        if (
+            is_new_search
+            and isinstance(elapsed, (int, float))
+        ):
+
             retrieval_ms += elapsed
 
+        # Validate and merge trusted evidence.
         for citation_id, evidence in evidence_map.items():
 
             if not isinstance(citation_id, str):
@@ -167,9 +226,9 @@ def collect_citations(
             if citation_id in conflicts:
                 continue
 
-            # 防止同一个编号指向不同证据
             previous = citations.get(citation_id)
 
+            # Reject conflicting citation IDs.
             if previous is not None:
 
                 if previous != evidence:
@@ -199,7 +258,6 @@ def collect_citations(
         ),
 
     }
-
 
 # ==================================================
 # 4. 提取子 Agent 最终知识结论

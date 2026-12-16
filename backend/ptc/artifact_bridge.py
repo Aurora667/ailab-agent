@@ -20,6 +20,7 @@ PTC_ARTIFACT_TYPE = "ailab_ptc_artifacts"
 SCOPE_KEY = "_ailab_ptc_artifact_scope"
 
 ARTIFACT_TYPES = {
+    "search_knowledge": "ailab_knowledge_citations",
     "query_knowledge_agent": "ailab_knowledge_citations",
     "run_workspace_agent": "ailab_generated_files",
 }

@@ -3,7 +3,6 @@
 import argparse
 import asyncio
 import logging
-import os
 
 from settings import (
     create_model,
@@ -16,40 +15,32 @@ from agents.main_agent import build_main_agent
 logger = logging.getLogger(__name__)
 
 
-# ============================================================
-# 1. Initialize shared model
-# ============================================================
+# ==================================================
+# 1. Shared model
+# ==================================================
 
 model = create_model()
 
 
-# ============================================================
-# 2. Initialize observability
-# ============================================================
+# ==================================================
+# 2. Observability
+# ==================================================
 
 langfuse, handler = create_observability()
 
 
-# ============================================================
-# 3. Enable PTC artifact support
-# ============================================================
-
-os.environ["AILAB_TOOL_CALLING_MODE"] = "ptc"
-
-os.environ["AILAB_PTC_ARTIFACTS"] = "1"
-
-
-# ============================================================
-# 4. Build Main Agent
-# ============================================================
+# ==================================================
+# 3. Native Main + Specialized Agents
+# ==================================================
 
 logger.info(
-    "[AILab] Building PTC Main Agent"
+    "[AILab] Building Native Main Agent "
+    "with specialized agents"
 )
 
 agent = build_main_agent(
     model,
-    tool_calling_mode="ptc",
+    tool_calling_mode="native",
 ).with_config(
     {
         "callbacks": [handler],
@@ -59,9 +50,9 @@ agent = build_main_agent(
 )
 
 
-# ============================================================
-# 5. Standalone CLI test
-# ============================================================
+# ==================================================
+# 4. Standalone CLI
+# ==================================================
 
 async def main():
 
