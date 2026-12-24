@@ -88,7 +88,7 @@ def get_default_parameters(
 @tool
 def get_model_link(model_name: str) -> dict:
     """
-    查询指定机器学习模型在原平台中的工具链接。
+    查询指定机器学习模型的公开技术文档链接。
 
     Args:
         model_name: 模型名称或别名。

@@ -189,7 +189,7 @@ def get_default_parameters(
 # ============================================================
 
 def get_model_link(model_name: str) -> str:
-    """获取模型在原平台中的工具链接。"""
+    """获取模型的公开技术文档链接。"""
 
     catalog = load_knowledge("model_catalog.json")
 

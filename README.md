@@ -69,4 +69,4 @@ pnpm dev --port 3001
 | `frontend/` | 聊天工作台、图文引用、插件及执行过程展示 |
 | `infrastructure/` | Milvus Compose 与沙盒镜像定义 |
 
-前端基于 [Agent Chat UI](https://github.com/langchain-ai/agent-chat-ui) 改造，并保留了[上游许可证](frontend/LICENSE)。
+项目采用 [MIT 许可证](LICENSE)。前端基于 [Agent Chat UI](https://github.com/langchain-ai/agent-chat-ui) 改造，并保留了[上游许可证](frontend/LICENSE)。
