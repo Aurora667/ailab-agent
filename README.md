@@ -4,6 +4,16 @@ AILab 是一个面向组学科研场景的多智能体工作台。它把文献�
 
 项目源于我在生物信息学智能体平台实习期间积累的工程经验，是基于 LangChain、LangGraph、DeepAgents 和 Next.js 开发的个人重构项目。
 
+## 界面预览 (｡•̀ᴗ-)✧
+
+![AILab 组学科研工作台](docs/images/ailab-workspace.png)
+
+*科研工作台提供文献检索、数据分析和建模任务的入口。*
+
+![AILab 多模态检索结果，包含 PCA 图、图注和 PDF 引用](docs/images/ailab-rag-demo.png)
+
+*多模态检索界面示例（合成数据）。回答中展示 PCA 图、图注和 PDF 引用。*
+
 ## 核心能力
 
 | 能力 | 实现 |
