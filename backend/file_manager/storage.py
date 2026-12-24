@@ -638,6 +638,8 @@ class WorkspaceFileStore:
         source_artifact=None,
         restored_from=None,
         require_artifact=True,
+        task_id=None,
+        conclusion=None,
     ):
 
         source_upload_ids = list(
@@ -703,7 +705,7 @@ class WorkspaceFileStore:
                 "Task storage quota exceeded"
             )
 
-        task_id = new_id()
+        task_id = validate_file_id(task_id) if task_id is not None else new_id()
 
         parent = (
             self._thread_dir(
@@ -733,6 +735,8 @@ class WorkspaceFileStore:
 
             "files": [],
         }
+        if conclusion is not None:
+            manifest["conclusion"] = conclusion
 
         seen = set()
 

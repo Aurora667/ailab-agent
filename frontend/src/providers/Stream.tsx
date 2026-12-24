@@ -5,6 +5,7 @@ import React, {
   useState,
   useEffect,
   useMemo,
+  useRef,
 } from "react";
 import { useStream } from "@langchain/langgraph-sdk/react";
 import { type Message } from "@langchain/langgraph-sdk";
@@ -18,7 +19,7 @@ import {
 import { useQueryState } from "nuqs";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { LangGraphLogoSVG } from "@/components/icons/langgraph";
+import { AILabMark } from "@/components/thread/research-brand";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ArrowRight } from "lucide-react";
@@ -101,6 +102,7 @@ const StreamSession = ({
     }),
     threadId: threadId ?? null,
     fetchStateHistory: true,
+    reconnectOnMount: true,
     onCustomEvent: (event, options) => {
       if (isUIMessage(event) || isRemoveUIMessage(event)) {
         options.mutate((prev) => {
@@ -116,6 +118,41 @@ const StreamSession = ({
       sleep().then(() => getThreads().then(setThreads).catch(console.error));
     },
   });
+
+  const latestStream = useRef(streamValue);
+  latestStream.current = streamValue;
+  useEffect(() => {
+    if (!threadId) return;
+    let stopped = false;
+    let checking = false;
+    const controller = new AbortController();
+    const reconnect = async () => {
+      const current = latestStream.current;
+      if (stopped || checking || current.isLoading || current.isThreadLoading) return;
+      checking = true;
+      try {
+        const runs = await current.client.runs.list(threadId, { limit: 5, signal: controller.signal });
+        const run = runs.find((item) => item.status === "running" || item.status === "pending");
+        if (run && !stopped && !latestStream.current.isLoading) {
+          await latestStream.current.joinStream(run.run_id);
+        }
+      } catch {
+        // Retry discovery when the network is available again.
+      } finally {
+        checking = false;
+      }
+    };
+    const initial = setTimeout(reconnect, 300);
+    const interval = setInterval(reconnect, 5000);
+    window.addEventListener("online", reconnect);
+    return () => {
+      stopped = true;
+      controller.abort();
+      clearTimeout(initial);
+      clearInterval(interval);
+      window.removeEventListener("online", reconnect);
+    };
+  }, [threadId]);
 
   useEffect(() => {
     checkGraphStatus(apiUrl, apiKey, authScheme).then((ok) => {
@@ -191,14 +228,13 @@ export const StreamProvider: React.FC<{ children: ReactNode }> = ({
         <div className="animate-in fade-in-0 zoom-in-95 bg-background flex max-w-3xl flex-col rounded-lg border shadow-lg">
           <div className="mt-14 flex flex-col gap-2 border-b p-6">
             <div className="flex flex-col items-start gap-2">
-              <LangGraphLogoSVG className="h-7" />
+              <AILabMark className="size-12" />
               <h1 className="text-xl font-semibold tracking-tight">
-                Agent Chat
+                AILab 组学科研智能体
               </h1>
             </div>
             <p className="text-muted-foreground">
-              Welcome to Agent Chat! Before you get started, you need to enter
-              the URL of the deployment and the assistant / graph ID.
+              配置 Agent 服务地址与助手 ID，连接科研工作台。
             </p>
           </div>
           <form

@@ -26,6 +26,10 @@ from langchain_quickjs import (
 )
 
 from settings import load_prompt
+from services.task_lifecycle import (
+    LocalGraphFlushMiddleware,
+    TaskLifecycleMiddleware,
+)
 
 from tools.data_tools import (
     inspect_dataset,
@@ -195,6 +199,8 @@ def build_modeling_agent(model) -> CompiledSubAgent:
             },
         ),
 
+        TaskLifecycleMiddleware(["train_model"]),
+        LocalGraphFlushMiddleware("task"),
         build_modeling_ptc_middleware(),
 
         ModelingPTCVisibilityMiddleware(),

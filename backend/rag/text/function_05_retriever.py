@@ -27,17 +27,24 @@ from .function_04_vector_store import MilvusVectorStore
 class KnowledgeRetriever:
     """AILab 企业知识库检索器。"""
 
-    def __init__(self):
+    def __init__(self, multimodal: bool = False):
 
         # 初始化数据库客户端
-        self.store = MilvusVectorStore()
+        if multimodal:
+            from ..multimodal.vector_store import MultimodalVectorStore
+            from ..multimodal.embeddings import MultimodalEmbedding
+            self.store = MultimodalVectorStore()
+            embedding_class = MultimodalEmbedding
+        else:
+            self.store = MilvusVectorStore()
+            embedding_class = DashScopeEmbedding
 
         try:
             # 检查已有知识库
             self.store.prepare_search()
 
             # 初始化 Embedding 客户端
-            self.embedding = DashScopeEmbedding()
+            self.embedding = embedding_class()
 
         except Exception:
             self.store.close()
@@ -52,13 +59,14 @@ class KnowledgeRetriever:
         hit: dict,
         rank: int,
         source: str = "dense",
+        embedding_model: str = DASHSCOPE_EMBEDDING_MODEL,
     ) -> RetrievedChunk:
         entity = hit["entity"]
 
         # 检查文档向量与查询使用的模型是否一致
         if (
             entity["embedding_model"]
-            != DASHSCOPE_EMBEDDING_MODEL
+            != embedding_model
         ):
             raise RuntimeError(
                 "Embedding model mismatch. "
@@ -77,6 +85,9 @@ class KnowledgeRetriever:
             start_line=int(entity["start_line"]),
             end_line=int(entity["end_line"]),
             text=entity["text"],
+            content_type=entity.get("content_type", "text"),
+            page=int(entity.get("page", 0)),
+            asset_name=entity.get("asset_name", ""),
         )
 
         # COSINE 模式下，数值越大代表越相似
@@ -113,6 +124,9 @@ class KnowledgeRetriever:
         self,
         query: str,
         top_k: int = RETRIEVAL_TOP_K,
+        *,
+        content_type: str | None = None,
+        query_vector: list[float] | None = None,
     ) -> list[RetrievedChunk]:
         """根据自然语言问题检索相关知识片段。"""
 
@@ -125,12 +139,11 @@ class KnowledgeRetriever:
             raise ValueError("top_k must be positive.")
 
         # Step 1：用户问题向量化
-        query_vector = self.embedding.embed_query(
-            query
-        )
+        if query_vector is None:
+            query_vector = self.embedding.embed_query(query)
 
         # Step 2：检查向量维度
-        if len(query_vector) != EMBEDDING_DIMENSION:
+        if len(query_vector) != self.store.dimension:
             raise RuntimeError(
                 "Query embedding dimension mismatch."
             )
@@ -139,6 +152,7 @@ class KnowledgeRetriever:
         hits = self.store.search(
             query_vector=query_vector,
             top_k=top_k,
+            content_type=content_type,
         )
 
         # Step 4：转换为统一的检索结果对象
@@ -147,6 +161,7 @@ class KnowledgeRetriever:
                 hit,
                 rank,
                 source="dense",
+                embedding_model=self.store.embedding_model,
             )
             for rank, hit in enumerate(
                 hits,

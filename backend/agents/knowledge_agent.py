@@ -17,6 +17,8 @@ from ptc.artifact_bridge import (
     publish_artifact,
     iter_message_artifacts,
 )
+import asyncio
+import contextvars
 import json
 import re
 from langchain_quickjs import (
@@ -48,6 +50,11 @@ from langchain_core.messages import (
 from langchain_core.runnables import RunnableConfig
 
 from settings import load_prompt
+from services.task_lifecycle import (
+    LocalGraphFlushMiddleware,
+    _flush_local_graph_state,
+)
+from services.task_runs import active_task, get_active_task
 
 from tools.rag_tools import search_knowledge
 
@@ -98,6 +105,7 @@ def build_knowledge_ptc_middleware():
 def build_knowledge_agent(model):
 
     middleware = [
+        LocalGraphFlushMiddleware("query_knowledge_agent"),
 
         # Capture trusted retrieval artifacts.
         PTCArtifactMiddleware(),
@@ -447,6 +455,8 @@ def build_knowledge_result(
             "section": evidence.get("section", ""),
 
             "content": evidence.get("quote", ""),
+            "content_type": evidence.get("content_type", "text"),
+            "has_image": bool(evidence.get("asset_path")),
 
         }
 
@@ -499,7 +509,7 @@ def build_knowledge_agent_tool(model):
 
         适用于企业内部技术规范、建模制度、
         数据预处理要求、GPU 资源管理、
-        实验产物管理及知识库文档查询。
+        实验产物管理及知识库文档查询，也包括已入库 PDF 论文、图表和图注。
 
         输入完整的知识查询任务及相关上下文。
         返回知识结论和真实引用证据。
@@ -526,16 +536,83 @@ def build_knowledge_agent_tool(model):
 
         child_config["configurable"] = configurable
 
-        result = await knowledge_agent.ainvoke(
-            {
-                "messages": [
-                    HumanMessage(
-                        content=question
-                    )
-                ]
-            },
-            config=child_config,
+        execution = get_active_task("query_knowledge_agent")
+        if execution is not None:
+            from services.execution_trace import ExecutionTrace, attach_trace
+
+            attach_trace(child_config, ExecutionTrace(execution))
+        graph_checkpointer = (
+            (runtime.config.get("configurable") or {}).get("__pregel_checkpointer")
+            if runtime is not None
+            else configurable.get("__pregel_checkpointer")
         )
+
+        if execution is not None and graph_checkpointer is not None:
+            child_thread_id = await asyncio.to_thread(
+                execution.bind_child_graph,
+                "knowledge",
+            )
+            child_agent = knowledge_agent.copy(
+                update={"checkpointer": graph_checkpointer}
+            )
+            native_config = {
+                "configurable": {"thread_id": child_thread_id},
+                "tags": [*config.get("tags", []), "knowledge-agent"],
+            }
+            if child_config.get("callbacks") is not None:
+                native_config["callbacks"] = child_config["callbacks"]
+            if config.get("recursion_limit") is not None:
+                native_config["recursion_limit"] = config["recursion_limit"]
+
+            async def _run_native_knowledge():
+                token = active_task.set(execution)
+                try:
+                    state = await child_agent.aget_state(native_config)
+                    if state is not None and state.values and state.values.get("messages"):
+                        if not state.next:
+                            return state.values
+                        resume_config = {
+                            **native_config,
+                            "configurable": state.config["configurable"],
+                        }
+                        out = await child_agent.ainvoke(
+                            None,
+                            config=resume_config,
+                            durability="sync",
+                        )
+                    else:
+                        legacy_checkpoint = await asyncio.to_thread(
+                            execution.load_checkpoint
+                        )
+                        initial_messages = (
+                            legacy_checkpoint["messages"]
+                            if legacy_checkpoint
+                            else [HumanMessage(content=question)]
+                        )
+                        out = await child_agent.ainvoke(
+                            {"messages": initial_messages},
+                            config=native_config,
+                            durability="sync",
+                        )
+                    await asyncio.to_thread(_flush_local_graph_state)
+                    return out
+                finally:
+                    active_task.reset(token)
+
+            result = await asyncio.create_task(
+                _run_native_knowledge(),
+                context=contextvars.Context(),
+            )
+        else:
+            checkpoint = execution.load_checkpoint() if execution is not None else None
+            messages = checkpoint["messages"] if checkpoint else [HumanMessage(content=question)]
+
+            result = await knowledge_agent.ainvoke(
+                {
+                    "messages": messages,
+                },
+                config=child_config,
+            )
 
         content, artifact = build_knowledge_result(
             question=question,

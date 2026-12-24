@@ -21,7 +21,9 @@ from fastapi.responses import Response
 from file_manager.storage import (
     WorkspaceFileStore,
     MAX_UPLOAD_BYTES,
+    validate_scope_id,
 )
+from services.task_runs import TaskJournal
 
 from file_manager.schemas import (
     WorkspaceTaskRequest,
@@ -165,6 +167,7 @@ def create_files_router(store=None):
     store = store or WorkspaceFileStore()
 
     service = WorkspaceTaskService(store)
+    task_runs = TaskJournal(store.root / "task_runs.sqlite3")
 
     router = APIRouter(
         prefix="/workspace",
@@ -173,6 +176,17 @@ def create_files_router(store=None):
             Depends(require_workspace_token)
         ],
     )
+
+    @router.get("/threads/{thread_id}/executions")
+    def list_executions(thread_id: str):
+        return call_service(lambda: task_runs.list(validate_scope_id(thread_id)))
+
+    @router.get("/threads/{thread_id}/execution-events")
+    def list_execution_events(thread_id: str, after: int = 0):
+        def page():
+            thread = validate_scope_id(thread_id)
+            return {"events": task_runs.list_events(thread, max(0, after)), "tasks": task_runs.list(thread, limit=-1)}
+        return call_service(page)
 
     # --------------------------------------------------
     # 上传文件

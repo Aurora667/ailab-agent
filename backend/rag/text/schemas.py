@@ -46,6 +46,9 @@ class DocumentChunk:
     end_line: int
 
     text: str
+    content_type: str = "text"
+    page: int = 0
+    asset_name: str = ""
 
     @property
     def embedding_text(self) -> str:

@@ -10,7 +10,6 @@ import {
   useLayoutEffect,
   type RefObject,
 } from "react";
-import { motion } from "framer-motion";
 import SkillsMarketplace from "./skills-marketplace";
 import {
   type WorkspaceAttachment,
@@ -35,19 +34,23 @@ import { Button } from "../ui/button";
 import { Checkpoint, Message } from "@langchain/langgraph-sdk";
 import { AssistantMessage } from "./messages/ai";
 import { ConversationTurns } from "./turn-activity";
+import { ContextUsageIndicator } from "./context-usage";
+import { durableRunOptions } from "@/lib/durable-run-options";
 import {
   DO_NOT_RENDER_ID_PREFIX,
   ensureToolCallsHaveResponses,
 } from "@/lib/ensure-tool-responses";
-import { LangGraphLogoSVG } from "../icons/langgraph";
+import { AILabBrand, ResearchWelcome } from "./research-brand";
 import {
   ArrowDown,
+  ArrowUp,
+  Paperclip,
+  Server,
   LoaderCircle,
   PanelRightOpen,
   PanelRightClose,
   SquarePen,
   XIcon,
-  Plus,
 } from "lucide-react";
 import { useQueryState, parseAsBoolean } from "nuqs";
 import ThreadHistory from "./history";
@@ -167,18 +170,19 @@ function OpenGitHubRepo() {
       <Tooltip>
         <TooltipTrigger asChild>
           <a
-            href="https://github.com/langchain-ai/agent-chat-ui"
+            href="https://github.com/Aurora667/ailab-agent"
+            rel="noreferrer"
             target="_blank"
-            className="flex items-center justify-center"
+            className="flex size-9 items-center justify-center rounded-lg text-[#597276] transition-colors hover:bg-[#eaf2ef] hover:text-[#17776e]"
           >
             <GitHubSVG
-              width="24"
-              height="24"
+              width="19"
+              height="19"
             />
           </a>
         </TooltipTrigger>
         <TooltipContent side="left">
-          <p>Open GitHub repo</p>
+          <p>AILab 项目源码</p>
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
@@ -197,12 +201,13 @@ function ConnectedHost({ apiUrl }: { apiUrl: string }) {
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="text-muted-foreground hidden max-w-40 truncate text-xs sm:inline">
-            {host}
+          <span className="hidden items-center gap-2 rounded-full border border-[#dce8e4] bg-[#f8fbfa] px-3 py-1.5 text-xs text-[#577276] sm:flex">
+            <Server className="size-3.5" />
+            <span className="max-w-36 truncate">{host}</span>
           </span>
         </TooltipTrigger>
         <TooltipContent side="bottom">
-          <p>Connected to {apiUrl}</p>
+          <p>Agent 服务 · {apiUrl}</p>
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
@@ -221,12 +226,15 @@ export function Thread() {
   const isSkillsView = view === "skills";
 
   const [threadId, _setThreadId] = useQueryState("threadId");
+  const [, setAssistantId] =
+    useQueryState("assistantId");
   const [chatHistoryOpen, setChatHistoryOpen] = useQueryState(
     "chatHistoryOpen",
     parseAsBoolean.withDefault(false),
   );
 
   const [input, setInput] = useState("");
+  const messageInputRef = useRef<HTMLTextAreaElement>(null);
   const [
     workspaceAttachment,
     setWorkspaceAttachment,
@@ -258,9 +266,20 @@ export function Thread() {
   const stream = useStreamContext();
   const messages = stream.messages;
   const isLoading = stream.isLoading;
-  // Workspace storage currently belongs to our local AILab graph.
+
+
+  const isVllmMode =
+    stream.configuredAssistantId === "ailab_agent_vllm";
+
+  const isApiMode =
+    stream.configuredAssistantId === "ailab_agent";
+
+  const isAILabGraph =
+    isApiMode || isVllmMode;
+
+  // Both AILab graphs support Workspace.
   const workspaceEnabled =
-    stream.configuredAssistantId === "ailab_agent" &&
+    isAILabGraph &&
     [
       "http://127.0.0.1:2025",
       "http://localhost:2025",
@@ -497,7 +516,7 @@ export function Thread() {
           await stream.client.threads.create({
 
             metadata: {
-              graph_id: "ailab_agent",
+              graph_id: stream.configuredAssistantId,
             },
 
           });
@@ -702,7 +721,7 @@ export function Thread() {
 
         streamSubgraphs: false,
 
-        streamResumable: true,
+        ...durableRunOptions,
 
         ...workspaceRunOptions,
 
@@ -742,7 +761,7 @@ export function Thread() {
         "updates"
       ],
       streamSubgraphs: false,
-      streamResumable: true,
+      ...durableRunOptions,
       ...workspaceRunOptions,
     });
   };
@@ -769,66 +788,62 @@ export function Thread() {
   };
 
   const chatStarted = !!threadId || !!messages.length;
+  const providerSwitchDisabled =
+      chatStarted ||
+      isLoading ||
+      workspaceUploading ||
+      stream.isThreadLoading ||
+      !!stream.interrupt ||
+      !!workspaceAttachment ||
+      contentBlocks.length > 0 ||
+      input.trim().length > 0;
+
+  const handleProviderChange = async (
+      provider: "api" | "vllm",
+  ) => {
+      if (providerSwitchDisabled) {
+          return;
+      }
+
+      const nextAssistantId =
+          provider === "vllm"
+              ? "ailab_agent_vllm"
+              : "ailab_agent";
+
+      if (
+          nextAssistantId ===
+          stream.configuredAssistantId
+      ) {
+          return;
+      }
+
+      await setAssistantId(nextAssistantId);
+  };
   const hasNoAIOrToolMessages = !messages.find(
     (m) => m.type === "ai" || m.type === "tool",
   );
 
   return (
-    <div className="flex h-screen w-full overflow-hidden">
-      <div className="relative hidden lg:flex">
-        <motion.div
-          className="absolute z-20 h-full overflow-hidden border-r bg-white"
-          style={{ width: 300 }}
-          animate={
-            isLargeScreen
-              ? { x: chatHistoryOpen ? 0 : -300 }
-              : { x: chatHistoryOpen ? 0 : -300 }
-          }
-          initial={{ x: -300 }}
-          transition={
-            isLargeScreen
-              ? { type: "spring", stiffness: 300, damping: 30 }
-              : { duration: 0 }
-          }
-        >
-          <div
-            className="relative h-full"
-            style={{ width: 300 }}
-          >
-            <ThreadHistory onNewThread={handleNewThread} />
-          </div>
-        </motion.div>
+    <div className="flex h-dvh w-full overflow-hidden bg-background">
+      <div className={cn("relative hidden shrink-0 overflow-hidden transition-[width] duration-200 lg:flex", chatHistoryOpen ? "w-[300px]" : "w-0")}>
+        <div className="ailab-sidebar h-full w-[300px] shrink-0">
+          <ThreadHistory onNewThread={handleNewThread} />
+        </div>
       </div>
 
       <div
         className={cn(
-          "grid min-h-0 w-full grid-cols-[1fr_0fr] transition-all duration-500",
-
-          artifactOpen &&
-            !isSkillsView &&
-            "grid-cols-[3fr_2fr]",
+          "grid min-h-0 min-w-0 flex-1 transition-all duration-300",
+          artifactOpen && !isSkillsView
+            ? "grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+            : "grid-cols-[minmax(0,1fr)]",
         )}
       >
-        <motion.div
+        <div
           className={cn(
             "relative flex min-w-0 flex-1 flex-col overflow-hidden",
             !chatStarted && "grid-rows-[1fr]",
           )}
-          layout={false}
-          animate={{
-            marginLeft: chatHistoryOpen ? (isLargeScreen ? 300 : 0) : 0,
-            width: chatHistoryOpen
-              ? isLargeScreen
-                ? "calc(100% - 300px)"
-                : "100%"
-              : "100%",
-          }}
-          transition={
-            isLargeScreen
-              ? { type: "spring", stiffness: 300, damping: 30 }
-              : { duration: 0 }
-
-          }
         >
 
           {/* ========================================= */}
@@ -890,118 +905,44 @@ export function Thread() {
             )}
           >
 
-          {!chatStarted && (
-            <div className="absolute top-0 left-0 z-10 flex w-full items-center justify-between gap-3 p-2 pl-4">
-              <div className="flex items-center gap-1">
-                {(!chatHistoryOpen || !isLargeScreen) && (
-                  <Button
-                    className="hover:bg-gray-100"
-                    variant="ghost"
-                    onClick={() => setChatHistoryOpen((p) => !p)}
-                  >
-                    {chatHistoryOpen ? (
-                      <PanelRightOpen className="size-5" />
-                    ) : (
-                      <PanelRightClose className="size-5" />
-                    )}
-                  </Button>
-                )}
-                {!chatHistoryOpen && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    title="创建新聊天"
-                    aria-label="创建新聊天"
-                    disabled={isLoading}
-                    onClick={handleNewThread}
-                  >
-                    <SquarePen className="size-5" />
-                  </Button>
-                )}
-              </div>
-              <div className="absolute top-2 right-4 flex items-center">
-                <OpenGitHubRepo />
-              </div>
+          <header className="relative z-10 flex h-[65px] shrink-0 items-center justify-between gap-3 border-b border-[#e2ebe7] bg-white/80 px-4 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <Button variant="ghost" size="icon" title="切换侧边栏" aria-label="切换侧边栏" className={cn(chatHistoryOpen && "lg:hidden")} onClick={() => setChatHistoryOpen((p) => !p)}>
+                  {chatHistoryOpen ? <PanelRightOpen className="size-5" /> : <PanelRightClose className="size-5" />}
+              </Button>
+              {!chatHistoryOpen && (
+                <Button type="button" variant="ghost" size="icon" title="创建新聊天" aria-label="创建新聊天" disabled={isLoading} onClick={handleNewThread}>
+                  <SquarePen className="size-5" />
+                </Button>
+              )}
+              <button type="button" onClick={handleNewThread} disabled={isLoading} className={cn("shrink-0 cursor-pointer text-[#23494d] disabled:cursor-not-allowed", chatHistoryOpen && "lg:hidden")}>
+                <AILabBrand compact />
+              </button>
+              <span className={cn("hidden h-6 w-px shrink-0 bg-[#dce8e4] sm:block", chatHistoryOpen && "lg:hidden")} />
+              <span className={cn("hidden truncate text-sm text-[#688084] md:inline", chatHistoryOpen && "lg:hidden")}>组学科研工作台</span>
+              {chatHistoryOpen && (
+                <span className="hidden truncate text-base font-semibold tracking-tight text-[#23494d] lg:inline">组学科研工作台</span>
+              )}
             </div>
-          )}
-          {chatStarted && (
-            <div className="relative z-10 flex items-center justify-between gap-3 p-2">
-              <div className="relative flex items-center justify-start gap-2">
-                <div className="absolute left-0 z-10 flex items-center gap-1">
-                  {(!chatHistoryOpen || !isLargeScreen) && (
-                    <Button
-                      className="hover:bg-gray-100"
-                      variant="ghost"
-                      onClick={() => setChatHistoryOpen((p) => !p)}
-                    >
-                      {chatHistoryOpen ? (
-                        <PanelRightOpen className="size-5" />
-                      ) : (
-                        <PanelRightClose className="size-5" />
-                      )}
-                    </Button>
-                  )}
-                  {!chatHistoryOpen && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      title="创建新聊天"
-                      aria-label="创建新聊天"
-                      disabled={isLoading}
-                      onClick={handleNewThread}
-                    >
-                      <SquarePen className="size-5" />
-                    </Button>
-                  )}
-                </div>
-                <motion.button
-                  className="flex cursor-pointer items-center gap-2"
-                  onClick={handleNewThread}
-                  disabled={isLoading}
-                  animate={{
-                    marginLeft: !chatHistoryOpen ? 88 : !isLargeScreen ? 48 : 0,
-                  }}
-                  transition={{
-                    type: "spring",
-                    stiffness: 300,
-                    damping: 30,
-                  }}
-                >
-                  <LangGraphLogoSVG
-                    width={32}
-                    height={32}
-                  />
-                  <span className="text-xl font-semibold tracking-tight">
-                    Agent Chat
-                  </span>
-                </motion.button>
-                <ConnectedHost apiUrl={stream.apiUrl} />
-              </div>
-
-              <div className="flex items-center gap-4">
-                <div className="flex items-center">
-                  <OpenGitHubRepo />
-                </div>
-              </div>
-
-              <div className="from-background to-background/0 absolute inset-x-0 top-full h-5 bg-gradient-to-b" />
+            <div className="flex shrink-0 items-center gap-2">
+              <ConnectedHost apiUrl={stream.apiUrl} />
+              <OpenGitHubRepo />
             </div>
-          )}
+          </header>
 
           <div className="relative flex-1 overflow-hidden">
             <StickyToBottomContent
               scrollRef={scrollRef}
               className={cn(
                 "absolute inset-0 overflow-y-scroll px-4 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 [&::-webkit-scrollbar-track]:bg-transparent",
-                !chatStarted && "mt-[25vh] flex flex-col items-stretch",
+                !chatStarted && "ailab-empty-scroll flex flex-col items-stretch py-8",
                 chatStarted && "grid grid-rows-[1fr_auto]",
               )}
-              contentClassName="pt-8 pb-16 max-w-3xl mx-auto flex flex-col gap-4 w-full"
+              contentClassName={cn("mx-auto flex w-full max-w-3xl flex-col gap-5", chatStarted ? "pt-8 pb-16" : "empty:hidden")}
               content={
                 <>
                   <ConversationTurns
+                    threadId={isAILabGraph ? threadId : null}
                     messages={messages.filter(
                       (message) =>
                         !message.id?.startsWith(DO_NOT_RENDER_ID_PREFIX)
@@ -1025,14 +966,9 @@ export function Thread() {
                 </>
               }
               footer={
-                <div className="sticky bottom-0 flex flex-col items-center gap-8 bg-white">
+                <div className={cn("mx-auto flex w-full max-w-3xl flex-col items-center gap-5", chatStarted ? "sticky bottom-0 bg-background/95 pt-3 backdrop-blur-md" : "relative")}>
                   {!chatStarted && (
-                    <div className="flex items-center gap-3">
-                      <LangGraphLogoSVG className="h-8 flex-shrink-0" />
-                      <h1 className="text-2xl font-semibold tracking-tight">
-                        Agent Chat
-                      </h1>
-                    </div>
+                    <ResearchWelcome onPrompt={(prompt) => { setInput(prompt); messageInputRef.current?.focus(); }} />
                   )}
 
                   <ScrollToBottom
@@ -1043,7 +979,7 @@ export function Thread() {
                   <div
                     ref={dropRef}
                     className={cn(
-                      "bg-muted relative z-10 mx-auto mb-8 w-full max-w-3xl rounded-2xl shadow-xs transition-all",
+                      "ailab-composer relative z-10 mx-auto mb-6 w-full max-w-3xl rounded-2xl transition-all",
                       dragOver
                         ? "border-primary border-2 border-dotted"
                         : "border border-solid",
@@ -1100,6 +1036,7 @@ export function Thread() {
                         </div>
                       )}
                       <textarea
+                        ref={messageInputRef}
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
                         onPaste={handlePaste}
@@ -1116,11 +1053,66 @@ export function Thread() {
                             form?.requestSubmit();
                           }
                         }}
-                        placeholder="Type your message..."
-                        className="field-sizing-content resize-none border-none bg-transparent p-3.5 pb-0 shadow-none ring-0 outline-none focus:ring-0 focus:outline-none"
+                        placeholder="输入研究问题，或上传实验数据、图片及文献…"
+                        className="field-sizing-content min-h-[62px] max-h-48 resize-none border-none bg-transparent px-4 pt-4 pb-0 text-[15px] leading-6 shadow-none ring-0 outline-none placeholder:text-[#8a9e9e] focus:ring-0 focus:outline-none"
                       />
 
-                      <div className="flex flex-wrap items-center gap-2 p-2 pt-4 sm:gap-4">
+                      <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-3 sm:gap-3">
+                        {isAILabGraph && (
+                          <div
+                            className="
+                              flex shrink-0 items-center gap-0.5
+                              rounded-lg border border-[#e0e9e5] bg-[#eef4f1] p-0.5
+                            "
+                            title={
+                              providerSwitchDisabled
+                                ? "请新建空白会话后切换模型"
+                                : "选择模型服务"
+                            }
+                          >
+                            <button
+                              type="button"
+                              aria-pressed={isApiMode}
+                              disabled={providerSwitchDisabled}
+                              onClick={() => {
+                                void handleProviderChange("api");
+                              }}
+                              className={cn(
+                                "rounded-md px-3 py-1.5 text-xs font-medium transition-all",
+                                isApiMode
+                                  ? "bg-white text-[#176d64] shadow-sm"
+                                  : "text-[#718482] hover:text-[#345a58]",
+                                "disabled:cursor-not-allowed",
+                              )}
+                            >
+                              API
+                            </button>
+
+                            <button
+                              type="button"
+                              aria-pressed={isVllmMode}
+                              disabled={providerSwitchDisabled}
+                              onClick={() => {
+                                void handleProviderChange("vllm");
+                              }}
+                              className={cn(
+                                "rounded-md px-3 py-1.5 text-xs font-medium transition-all",
+                                isVllmMode
+                                  ? "bg-white text-[#176d64] shadow-sm"
+                                  : "text-[#718482] hover:text-[#345a58]",
+                                "disabled:cursor-not-allowed",
+                              )}
+                            >
+                              vLLM
+                            </button>
+                          </div>
+                        )}
+
+                        {isVllmMode && (
+                          <span className="text-xs text-gray-500">
+                            Qwen4 · Multimodal
+                          </span>
+                        )}
                         <button
                           type="button"
                           disabled={
@@ -1141,12 +1133,12 @@ export function Thread() {
                           title="上传文件"
                           aria-label="上传文件"
                         >
-                          <Plus className="size-5 text-gray-600" />
+                          <Paperclip className="size-4 text-[#577b76]" />
 
                           <span className="text-sm text-gray-600">
                             {workspaceEnabled
-                              ? "Upload File"
-                              : "Upload PDF or Image"}
+                              ? "上传文件"
+                              : "上传文献或图片"}
                           </span>
                         </button>
 
@@ -1183,25 +1175,28 @@ export function Thread() {
                           />
                         )}
 
+                        {isAILabGraph && <ContextUsageIndicator messages={messages} />}
+
                         {stream.isLoading ? (
                           <Button
                             key="stop"
                             onClick={() => stream.stop()}
-                            className="ml-auto"
+                            className="ml-auto rounded-xl"
                           >
                             <LoaderCircle className="h-4 w-4 animate-spin" />
-                            Cancel
+                            停止
                           </Button>
                         ) : (
                           <Button
                             type="submit"
-                            className="ml-auto shadow-md transition-all"
+                            className="ml-auto h-9 gap-1.5 rounded-xl px-3.5 shadow-sm transition-all"
                             disabled={
                               isLoading ||
                               (!input.trim() && contentBlocks.length === 0)
                             }
                           >
-                            Send
+                            <ArrowUp className="size-4" />
+                            发送
                           </Button>
                         )}
                       </div>
@@ -1216,15 +1211,15 @@ export function Thread() {
           {/* 结束原有聊天视图容器 */}
           </div>
 
-        </motion.div>
+        </div>
 
         <div
           className={cn(
-            "relative flex-col border-l",
-            isSkillsView ? "hidden" : "flex",
+            "relative min-w-0 flex-col overflow-hidden border-l bg-white",
+            artifactOpen && !isSkillsView ? "flex" : "hidden",
           )}
         >
-          <div className="absolute inset-0 flex min-w-[30vw] flex-col">
+          <div className="absolute inset-0 flex min-w-0 flex-col">
             <div className="grid grid-cols-[1fr_auto] border-b p-4">
               <ArtifactTitle className="truncate overflow-hidden" />
               <button

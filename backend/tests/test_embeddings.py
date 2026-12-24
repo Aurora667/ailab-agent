@@ -22,7 +22,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
 
 
-from rag.config import (
+from rag.text.config import (
     ENV_FILE,
     DOCUMENTS_DIR,
     DASHSCOPE_API_KEY,
@@ -30,7 +30,7 @@ from rag.config import (
     DASHSCOPE_EMBEDDING_MODEL,
 )
 
-from rag.function_03_embeddings import DashScopeEmbedding
+from rag.text.function_03_embeddings import DashScopeEmbedding
 
 
 def cosine_similarity(

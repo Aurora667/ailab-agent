@@ -14,12 +14,12 @@ AILab RAG - Hybrid Collection Migration
 不删除原有 Collection。
 """
 
-from rag.config import (
+from rag.text.config import (
     BM25_ANALYZER_PARAMS,
     DASHSCOPE_EMBEDDING_MODEL,
 )
 
-from rag.function_04_vector_store import (
+from rag.text.function_04_vector_store import (
     MilvusVectorStore,
     OUTPUT_FIELDS,
 )

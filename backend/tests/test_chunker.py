@@ -27,15 +27,15 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
 
 
-from rag.config import (
+from rag.text.config import (
     DOCUMENTS_DIR,
     CHUNKS_DIR,
     CHUNK_SIZE,
     CHUNK_OVERLAP,
 )
 
-from rag.function_01_document_loader import load_documents
-from rag.function_02_chunker import chunk_documents
+from rag.text.function_01_document_loader import load_documents
+from rag.text.function_02_chunker import chunk_documents
 
 
 def main():

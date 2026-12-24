@@ -16,10 +16,14 @@ from langchain_core.messages import HumanMessage
 from ptc.middleware import (
     build_workspace_ptc_middleware,
 )
+from ptc.registry import get_workspace_ptc_tool_names
+from ptc.workspace_text import build_read_text_file
 from sandbox_manager.function_04_context import (
     build_workspace_context_middleware,
 )
-
+from services.multimodal_projection import (
+    ATTACHMENT_KEY,
+)
 
 BACKEND_DIR = Path(
     __file__
@@ -118,6 +122,10 @@ def build_workspace_agent(
     model,
     backend,
     image_registry=None,
+    task_execution=None,
+    graph_checkpointer=None,
+    recovery_messages=None,
+    execution_trace=None,
 ):
 
     system_prompt = build_workspace_system_prompt(
@@ -142,11 +150,26 @@ def build_workspace_agent(
             *middleware,
         ]
 
+    if recovery_messages is not None:
+        from services.workspace_checkpoint import WorkspaceRecoveryProjectionMiddleware
+
+        middleware.insert(0, WorkspaceRecoveryProjectionMiddleware(recovery_messages))
+
     # 新增 Workspace 内部 PTC。
     middleware.extend([
         build_workspace_ptc_middleware(),
         WorkspacePTCVisibilityMiddleware(),
     ])
+    if task_execution is not None:
+        from services.workspace_checkpoint import WorkspaceCheckpointMiddleware
+
+        middleware.append(WorkspaceCheckpointMiddleware(
+            backend, task_execution, native=graph_checkpointer is not None,
+        ))
+    if execution_trace is not None:
+        from services.execution_trace import WorkspaceExecutionMiddleware
+
+        middleware.append(WorkspaceExecutionMiddleware(execution_trace))
 
     # 添加 Workspace PTC 专用指令。
     ptc_prompt = (
@@ -157,7 +180,10 @@ def build_workspace_agent(
         encoding="utf-8-sig"
     )
 
-    system_prompt += "\n\n" + ptc_prompt
+    # The runtime registry is the authority for exact JavaScript tool names.
+    tool_names = ["tools." + name.split("_")[0] + "".join(part.capitalize() for part in name.split("_")[1:])
+                  for name in get_workspace_ptc_tool_names()]
+    system_prompt += "\n\n" + ptc_prompt.replace("{{PTC_TOOLS}}", "、".join(tool_names))
 
     return create_deep_agent(
 
@@ -173,11 +199,11 @@ def build_workspace_agent(
 
         skills=["/skills/"],
 
-        tools=[],
+        tools=[build_read_text_file(backend)],
 
         subagents=[],
 
-        checkpointer=False,
+        checkpointer=graph_checkpointer if graph_checkpointer is not None else False,
     )
 
 
@@ -191,14 +217,45 @@ def build_workspace_message(
     filename: str | None = None,
     file_id: str | None = None,
     mode: str = "artifact",
+    *,
+    provider: str = "deepseek",
+    image_attachment: dict | None = None,
 ) -> HumanMessage:
 
     # 源文件名称和远程文件 ID 必须同时存在，
     # 或者同时不存在。
-    if (filename is None) != (file_id is None):
+    if provider == "deepseek":
+
+        if (filename is None) != (file_id is None):
+
+            raise ValueError(
+                "filename and file_id must be provided together"
+            )
+
+        if image_attachment is not None:
+
+            raise ValueError(
+                "Unexpected local image attachment"
+            )
+
+    elif provider == "vllm":
+
+        if file_id is not None:
+
+            raise ValueError(
+                "vLLM does not use remote file IDs"
+            )
+
+        if filename is None and image_attachment is not None:
+
+            raise ValueError(
+                "Image attachment requires a filename"
+            )
+
+    else:
 
         raise ValueError(
-            "filename and file_id must be provided together"
+            f"Unsupported Workspace provider: {provider}"
         )
 
     if mode == "analysis":
@@ -250,7 +307,53 @@ def build_workspace_message(
         return HumanMessage(
             content=prompt,
         )
+    # ==============================================
+    # vLLM 本地源文件任务
+    # ==============================================
 
+    if provider == "vllm":
+
+        prompt = (
+            f"用户任务：\n{task}\n\n"
+            f"上传文件名称：{filename}\n"
+            f"Sandbox 原始文件路径："
+            f"/input/{filename}\n\n"
+            "原始文件已经存放在 Sandbox 中。\n"
+        )
+
+        if image_attachment is not None:
+
+            prompt += (
+                "图片通过原生视觉输入提供。\n"
+                "模型看到的图片可能经过预处理。\n"
+                "实际文件操作必须以 Sandbox 原始文件为准。\n"
+            )
+
+        else:
+
+            prompt += (
+                "当前文件未通过远程模型 Files API 上传。\n"
+                "请根据文件类型按需使用 Sandbox 工具"
+                "或 Python 代码读取真实文件内容。\n"
+            )
+
+        prompt += (
+            "请根据用户任务按需选择合适的 Skill。\n\n"
+            + mode_prompt
+        )
+
+        additional_kwargs = {}
+
+        if image_attachment is not None:
+
+            additional_kwargs[
+                ATTACHMENT_KEY
+            ] = image_attachment
+
+        return HumanMessage(
+            content=prompt,
+            additional_kwargs=additional_kwargs,
+        )
     # ==============================================
     # 2. 原有的源文件任务
     # ==============================================

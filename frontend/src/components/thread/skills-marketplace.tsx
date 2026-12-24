@@ -160,7 +160,7 @@ function SkillsMarketplaceContent() {
 
   return (
 
-    <main className="w-full bg-[#fafafa] text-gray-900">
+    <main className="w-full bg-background text-foreground">
 
 
 
@@ -415,7 +415,7 @@ export default function SkillsMarketplace() {
 
   return (
 
-    <div className="h-full min-h-0 w-full overflow-y-auto bg-[#fafafa]">
+    <div className="h-full min-h-0 w-full overflow-y-auto bg-[#f7faf9]">
 
       {/* ========================================= */}
       {/* 顶部商城标题 */}
@@ -474,9 +474,9 @@ export default function SkillsMarketplace() {
                   ${
                     isActive
 
-                      ? "border-gray-800 bg-gray-100 shadow-sm"
+                      ? "border-[#7eafa5] bg-[#eaf5f1] shadow-sm"
 
-                      : "border-gray-200 bg-white hover:border-gray-400 hover:bg-gray-50"
+                      : "border-[#dbe6e3] bg-white hover:border-[#99c0b6] hover:bg-[#f9fcfa]"
                   }
                 `}
 
@@ -492,8 +492,8 @@ export default function SkillsMarketplace() {
 
                   ${
                     isActive
-                      ? "border-gray-300 text-gray-900"
-                      : "border-gray-200 text-gray-500"
+                      ? "border-[#c9dfd7] text-[#16776b]"
+                      : "border-[#dbe6e3] text-[#64817c]"
                   }
                 `}>
 

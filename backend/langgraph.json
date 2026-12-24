@@ -1,7 +1,8 @@
 {
     "dependencies": ["."],
     "graphs": {
-        "ailab_agent": "./agent.py:agent"
+        "ailab_agent": "./agent.py:api_agent",
+        "ailab_agent_vllm": "./agent.py:vllm_agent"
     },
     "env": "../../.env",
     "http": {

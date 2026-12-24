@@ -60,12 +60,9 @@ def get_enabled_ptc_tool_names():
 # Workspace Programmatic Tool Calling
 # ==================================================
 
-# ==================================================
-# Workspace Programmatic Tool Calling
-# ==================================================
-
 WORKSPACE_PTC_TOOL_NAMES = (
     "ls",
+    "read_text_file",
     "write_file",
     "edit_file",
     "execute",

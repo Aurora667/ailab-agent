@@ -15,6 +15,7 @@ AILab RAG - 统一知识检索服务。
 from dataclasses import dataclass
 from time import perf_counter
 from uuid import uuid4
+import re
 
 from .config import (
     RETRIEVAL_TOP_K,
@@ -98,6 +99,8 @@ def namespace_citations(
 def search_knowledge(
     query: str,
     top_k: int = RETRIEVAL_TOP_K,
+    *,
+    multimodal: bool = False,
 ) -> KnowledgeSearchResult:
     """执行知识检索并构造引用证据。"""
 
@@ -123,15 +126,21 @@ def search_knowledge(
     # Step 1：双路粗召回
     # --------------------------------------------------
 
-    retriever = KnowledgeRetriever()
+    retriever = KnowledgeRetriever(multimodal=multimodal)
+    visual_results = []
 
     try:
 
         # Dense Retrieval Top 5
+        wants_figure = multimodal and bool(re.search(r"框架图|架构图|示意图|流程图|图例|图注|插图|图片|图[\s\d]|\b(?:figure|diagram|illustration|caption|image)\b", query, re.I))
+        query_vector = retriever.embedding.embed_query(query) if wants_figure else None
         dense_results = retriever.retrieve(
             query=query,
             top_k=top_k,
+            query_vector=query_vector,
         )
+        if wants_figure:
+            visual_results = retriever.retrieve(query, top_k, content_type="figure", query_vector=query_vector)
 
         # BM25 Retrieval Top 5
         if BM25_ENABLED:
@@ -166,6 +175,10 @@ def search_knowledge(
     else:
 
         results = dense_results
+
+    if visual_results:
+        existing_ids = {item.chunk.chunk_id for item in results}
+        results = [*results, *(item for item in visual_results if item.chunk.chunk_id not in existing_ids)]
 
     # --------------------------------------------------
     # Step 3：Rerank 精排 Top 3

@@ -189,6 +189,8 @@ def export_task(
     source_artifact=None,
     restored_from=None,
     require_artifact=True,
+    task_id=None,
+    conclusion=None,
 ):
 
     inventory = discover_files(
@@ -266,6 +268,8 @@ def export_task(
         source_artifact=source_artifact,
         restored_from=restored_from,
         require_artifact=require_artifact,
+        task_id=task_id,
+        conclusion=conclusion,
     )
 
     return manifest

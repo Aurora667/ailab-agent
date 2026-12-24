@@ -21,7 +21,7 @@ from deepagents.middleware.filesystem import (
 
 from settings import (
     load_prompt,
-    MODEL_NAME,
+    get_model_profile_key,
 )
 
 from agents.modeling_agent import (
@@ -33,7 +33,7 @@ from agents.knowledge_agent import (
 )
 
 from tools.workspace_tools import (
-    run_workspace_agent,
+    build_workspace_agent_tool,
 )
 
 from mcp_manager.function_05_middleware import (
@@ -49,6 +49,9 @@ from skill_manager.registry import (
     ensure_skill_library,
 )
 
+from services.context_usage import ContextUsageSkillsMiddleware
+from services.task_lifecycle import TaskLifecycleMiddleware
+
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +64,8 @@ def build_main_agent(
     model,
     *,
     tool_calling_mode: str | None = None,
+    enable_workspace: bool = True,
+    workspace_provider: str = "deepseek",
 ):
 
     if tool_calling_mode not in (None, "native"):
@@ -77,8 +82,15 @@ def build_main_agent(
     # 1. Harness profile
     # ==============================================
 
+    profile_key = get_model_profile_key(model)
+
+    logger.info(
+        "[Main Agent] Harness profile: %s",
+        profile_key,
+    )
+
     register_harness_profile(
-        f"deepseek:{MODEL_NAME}",
+        profile_key,
         HarnessProfile(
             general_purpose_subagent=(
                 GeneralPurposeSubagentProfile(
@@ -124,25 +136,57 @@ def build_main_agent(
 
     main_tools = [
         knowledge_agent_tool,
-        run_workspace_agent,
     ]
 
+    if enable_workspace:
+
+        main_tools.append(
+            build_workspace_agent_tool(
+                provider=workspace_provider
+            )
+        )
+
     main_middleware = [
+        TaskLifecycleMiddleware(["task", "query_knowledge_agent", "run_workspace_agent"]),
         DynamicMCPMiddleware(),
+        ContextUsageSkillsMiddleware(
+            backend=backend,
+            sources=[SKILL_VIRTUAL_PATH],
+        ),
     ]
 
     # ==============================================
     # 5. Create Main Agent
     # ==============================================
+    system_prompt = load_prompt(
+        "main_agent.md"
+    )
 
+    if not enable_workspace:
+        system_prompt += """
+
+    # 当前运行模式：纯文本模式
+
+    当前模型暂不提供 Workspace 文件处理能力。
+
+    即使前面的通用能力说明包含 Workspace Agent，
+    该能力在当前运行模式中也不可用。
+
+    可以执行普通文本问答、机器学习建模咨询、
+    平台业务查询以及企业知识库检索。
+
+    当用户要求读取附件、理解图片、修改文件、
+    生成真实文件或执行 Workspace 任务时，
+    应告知用户切换到 API 模式。
+
+    不得声称已经读取、分析或生成真实文件。
+    """
     main_agent = create_deep_agent(
         model=model,
 
         name="ailab-main-agent",
 
-        system_prompt=load_prompt(
-            "main_agent.md"
-        ),
+        system_prompt=system_prompt,
 
         tools=main_tools,
 

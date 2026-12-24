@@ -1,4 +1,5 @@
 import { useStreamContext } from "@/providers/Stream";
+import { durableRunOptions } from "@/lib/durable-run-options";
 import { Message } from "@langchain/langgraph-sdk";
 import { useState } from "react";
 import { getContentString } from "../utils";
@@ -86,7 +87,7 @@ export function HumanMessage({
         checkpoint: parentCheckpoint,
         streamMode: ["values"],
         streamSubgraphs: true,
-        streamResumable: true,
+        ...durableRunOptions,
         optimisticValues: (prev) => {
           const values = meta?.firstSeenState?.values;
           if (!values) return prev;
@@ -148,7 +149,7 @@ export function HumanMessage({
             )}
             {/* Render text if present, otherwise fallback to file/image name */}
             {contentString ? (
-              <p className="bg-muted ml-auto w-fit rounded-3xl px-4 py-2 text-left whitespace-pre-wrap break-words">
+              <p className="ml-auto w-fit rounded-2xl rounded-tr-sm border border-[#dbe9e4] bg-[#e5f1ec] px-4 py-2.5 text-left text-[#254b46] whitespace-pre-wrap break-words">
                 {contentString}
               </p>
             ) : null}

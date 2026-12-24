@@ -2,17 +2,19 @@ import type {
   Checkpoint,
   Message,
 } from "@langchain/langgraph-sdk";
+import { useState } from "react";
 
 import {
   ChevronRight,
   Loader2,
-  Check,
-  AlertCircle,
-  Clock3,
+  RotateCcw,
+  Wrench,
 } from "lucide-react";
 
 import { HumanMessage } from "./messages/human";
 import { AssistantMessage } from "./messages/ai";
+import { ExecutionActivity, getExecutionPreview, oneLine, useExecutionActivity } from "./execution-activity";
+import { useTaskRecovery } from "./task-runs";
 
 
 // ============================================================
@@ -198,23 +200,77 @@ function getActivityText(
 // 5. 灰色动态状态组件
 // ============================================================
 
+function ToolActivityRow({ activity, active, trace, recovery }: {
+  activity: ToolActivityItem;
+  active: boolean;
+  trace: ReturnType<typeof useExecutionActivity>;
+  recovery: ReturnType<typeof useTaskRecovery>;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  const task = trace.tasks.find(record => record.tool_call_id === activity.id);
+  const hasChildren = trace.spans.some(span => span.rootId === activity.id);
+  const state = task?.status ?? activity.state;
+  const running = state === "running" || (state === "pending" && active);
+  const failed = state === "failed" || state === "error";
+  const canResume = task && task.tool_name !== "train_model" && (task.status === "failed" || task.status === "interrupted");
+  const status = running ? "运行中" : failed ? "执行失败" : state === "waiting_approval" ? "等待审批" : state === "interrupted" ? "已中断" : state === "pending" ? "未返回" : "已返回";
+  const Icon = running ? Loader2 : Wrench;
+  const title = getActivityText(activity);
+  const label = <>
+    <Icon className={`size-3.5 shrink-0 text-gray-400 ${running ? "animate-spin" : ""}`} aria-hidden="true" />
+    <span className="min-w-0 truncate" title={title}>{title}</span>
+    {hasChildren && <ChevronRight className={`size-3 shrink-0 text-gray-400 transition-transform ${expanded ? "rotate-90" : ""}`} />}
+  </>;
+  return <div className="min-w-0">
+    <div className="flex h-7 min-w-0 items-center gap-2 rounded-sm text-gray-500 hover:bg-gray-50/70">
+      {hasChildren ? <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{label}</button> : <div className="flex min-w-0 flex-1 items-center gap-1.5">{label}</div>}
+      {(task?.attempt ?? 1) > 1 && <span className="shrink-0 text-xs text-gray-400">第 {task?.attempt} 次</span>}
+      <span className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 text-[11px] ${failed ? "bg-gray-100 text-gray-600" : "text-gray-400"}`}>
+        {failed && <span className="size-1.5 rounded-full bg-red-400" />}{status}
+      </span>
+      {canResume && <button type="button" disabled={recovery.disabled} onClick={() => void recovery.resumeTask(task)} className="inline-flex shrink-0 items-center gap-1 rounded px-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-800 disabled:opacity-50" title="从该任务的图执行断点恢复">
+        <RotateCcw className={`size-3 ${recovery.resuming === task.task_id ? "animate-spin" : ""}`} />恢复
+      </button>}
+    </div>
+    {expanded && hasChildren && <ExecutionActivity trace={trace} toolCallId={activity.id} />}
+  </div>;
+}
+
 function ToolActivity({
   messages,
   active,
   interrupted,
   failed,
+  trace,
+  recovery,
 }: {
   messages: Message[];
   active: boolean;
   interrupted: boolean;
   failed: boolean;
+  trace: ReturnType<typeof useExecutionActivity>;
+  recovery: ReturnType<typeof useTaskRecovery>;
 }) {
 
+  const [expanded, setExpanded] = useState(false);
+
   const activities = getToolActivities(messages);
+  const latestActivity = activities.at(-1);
+  const activityIds = new Set(activities.map(activity => activity.id));
+  const turnSpans = trace.spans.filter(span => activityIds.has(span.rootId));
+  const latestSpan = latestActivity && turnSpans.some(span => span.rootId === latestActivity.id)
+    ? turnSpans.at(-1)
+    : undefined;
+  const directDetail = latestActivity?.args.command ?? latestActivity?.args.file_path ?? latestActivity?.args.path ?? latestActivity?.args.query;
+  const latestPreview = latestSpan ? getExecutionPreview(latestSpan) : latestActivity && {
+    title: getActivityText(latestActivity),
+    detail: typeof directDetail === "string" ? oneLine(directDetail) : "",
+  };
 
   const pending = activities.filter(
     (item) => item.state === "pending"
   );
+  const showPreview = !expanded && !!latestPreview && (!active || !!latestSpan || !!latestPreview.detail || pending.length !== 1);
 
   const returned = activities.filter(
     (item) => item.state !== "pending"
@@ -286,7 +342,7 @@ function ToolActivity({
     <span
       role="status"
       aria-live="polite"
-      className="inline-flex min-w-0 items-center gap-1.5"
+      className="flex min-w-0 items-center gap-1.5"
     >
       {active && (
         <Loader2
@@ -295,7 +351,10 @@ function ToolActivity({
         />
       )}
 
-      <span>{statusText}</span>
+      <span className={showPreview ? "max-w-[45%] shrink-0 truncate" : "min-w-0 truncate"}>{statusText}</span>
+      {showPreview && latestPreview && <span className="min-w-0 truncate text-gray-400" title={`${latestPreview.title}${latestPreview.detail ? ` · ${latestPreview.detail}` : ""}`}>
+        · {latestPreview.title}{latestPreview.detail ? ` · ${latestPreview.detail}` : ""}
+      </span>}
     </span>
   );
 
@@ -313,11 +372,11 @@ function ToolActivity({
 
   // 有工具调用时，支持点击展开
   return (
-    <details className="group/activity mb-2 w-full text-[13px] leading-5 text-gray-500">
+    <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)} className="group/activity mb-2 w-full min-w-0 text-[13px] leading-5 text-gray-500">
 
       <summary
         className="
-          flex w-fit cursor-pointer list-none
+          flex w-fit max-w-full min-w-0 cursor-pointer list-none
           items-center gap-1 rounded-sm py-0.5
           transition-colors
           hover:text-gray-700
@@ -339,53 +398,8 @@ function ToolActivity({
 
 
       {/* 展开的工具调用时间线 */}
-      <div className="mt-2 space-y-3 border-l border-gray-200 pb-2 pl-3">
-
-        {activities.map((activity) => (
-
-          <div
-            key={activity.id}
-            className="flex min-w-0 items-center gap-2"
-          >
-
-            {activity.state === "returned" ? (
-
-              <Check className="size-3.5 shrink-0" />
-
-            ) : activity.state === "error" ? (
-
-              <AlertCircle className="size-3.5 shrink-0 text-red-500" />
-
-            ) : active ? (
-
-              <Loader2 className="size-3.5 shrink-0 animate-spin" />
-
-            ) : (
-
-              <Clock3 className="size-3.5 shrink-0" />
-
-            )}
-
-            <span className="min-w-0 flex-1 break-words">
-              {getActivityText(activity)}
-            </span>
-
-            <span className="shrink-0 text-xs text-gray-400">
-
-              {activity.state === "returned"
-                ? "已返回"
-                : activity.state === "error"
-                  ? "报错"
-                  : active
-                    ? "等待结果"
-                    : "未返回"}
-
-            </span>
-
-          </div>
-
-        ))}
-
+      <div className="mt-1 ml-1.5 min-w-0 border-l border-gray-200 pl-3">
+        {activities.map(activity => <ToolActivityRow key={activity.id} activity={activity} active={active} trace={trace} recovery={recovery} />)}
       </div>
 
     </details>
@@ -403,11 +417,13 @@ export function ConversationTurns({
   interrupted,
   hasError,
   handleRegenerate,
+  threadId,
 }: {
   messages: Message[];
   isLoading: boolean;
   interrupted: boolean;
   hasError: boolean;
+  threadId: string | null;
 
   handleRegenerate: (
     parentCheckpoint: Checkpoint | null | undefined
@@ -415,6 +431,8 @@ export function ConversationTurns({
 }) {
 
   const turns = groupTurns(messages);
+  const trace = useExecutionActivity(threadId);
+  const recovery = useTaskRecovery(threadId);
 
   if (turns.length === 0 && isLoading) {
     return (
@@ -423,6 +441,8 @@ export function ConversationTurns({
         active={true}
         interrupted={false}
         failed={false}
+        trace={trace}
+        recovery={recovery}
       />
     );
   }
@@ -462,6 +482,8 @@ export function ConversationTurns({
                 active={isLatestTurn && isLoading}
                 interrupted={isLatestTurn && interrupted}
                 failed={isLatestTurn && hasError}
+                trace={trace}
+                recovery={recovery}
               />
 
 

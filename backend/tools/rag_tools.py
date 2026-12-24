@@ -3,7 +3,7 @@
 from langchain_core.tools import tool
 from langchain.tools import ToolRuntime
 
-from rag.service import (
+from rag.text.service import (
     search_knowledge as run_knowledge_search,
 )
 
@@ -28,6 +28,7 @@ def search_knowledge(
     - GPU 资源申请与管理制度
     - 训练任务及实验产物管理
     - 企业内部错误码及故障处理规则
+    - 已入库的 PDF 论文、图片、图注、表格和公式
 
     query 应当是明确的自然语言检索问题。
 
@@ -53,6 +54,7 @@ def search_knowledge(
 
     result = run_knowledge_search(
         query=query,
+        multimodal=True,
     )
 
     # ==============================================

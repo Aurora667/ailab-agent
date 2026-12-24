@@ -28,6 +28,9 @@ export interface CitationEvidence {
   start_line: number;
 
   end_line: number;
+  page?: number;
+  content_type?: "text" | "figure" | "table" | "formula";
+  asset_path?: string;
 
   quote: string;
 

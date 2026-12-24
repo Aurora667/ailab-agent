@@ -5,11 +5,11 @@ AILab RAG - Reranker 测试
 对比 Dense Retrieval 与 Rerank 结果。
 """
 
-from rag.function_05_retriever import (
+from rag.text.function_05_retriever import (
     KnowledgeRetriever,
 )
 
-from rag.function_07_reranker import (
+from rag.text.function_07_reranker import (
     DashScopeReranker,
 )
 

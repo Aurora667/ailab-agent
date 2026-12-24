@@ -10,25 +10,25 @@ Rerank Top 3
 
 from math import isclose
 
-from rag.config import (
+from rag.text.config import (
     BM25_ENABLED,
     RRF_K,
     RRF_TOP_K,
 )
 
-from rag.function_05_retriever import (
+from rag.text.function_05_retriever import (
     KnowledgeRetriever,
 )
 
-from rag.function_07_reranker import (
+from rag.text.function_07_reranker import (
     DashScopeReranker,
 )
 
-from rag.function_08_bm25_retriever import (
+from rag.text.function_08_bm25_retriever import (
     retrieve_bm25,
 )
 
-from rag.function_09_rrf_fusion import (
+from rag.text.function_09_rrf_fusion import (
     rrf_fusion,
 )
 

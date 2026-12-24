@@ -24,6 +24,7 @@ from services.workspace_task_service import (
     WorkspaceTaskService,
     WorkspaceBusyError,
 )
+from services.task_runs import get_active_task
 
 from ptc.artifact_bridge import (
     require_artifact_scope,
@@ -290,16 +291,14 @@ def resolve_workspace_execution_plan(
 # 6. Workspace Agent Tool
 # ==================================================
 
-@tool(
-    "run_workspace_agent",
-    response_format="content_and_artifact",
-)
-async def run_workspace_agent(
+async def _run_workspace_agent(
     task: str,
     runtime: ToolRuntime,
     source: WorkspaceToolSource | None = None,
     restore: SnapshotReference | None = None,
     mode: Literal["analysis", "artifact"] = "artifact",
+    *,
+    provider: str = "deepseek",
 ):
 
     """委派 Workspace Agent 完成真实文件处理和计算任务。
@@ -406,20 +405,29 @@ async def run_workspace_agent(
         # 只显式传递需要的 tracing callbacks。
         isolated_context = contextvars.Context()
 
-        result = await asyncio.to_thread(
+        task_execution = get_active_task("run_workspace_agent")
+        graph_checkpointer = (runtime.config.get("configurable") or {}).get("__pregel_checkpointer")
+        graph_loop = asyncio.get_running_loop() if task_execution is not None and graph_checkpointer is not None else None
 
+        worker = asyncio.create_task(asyncio.to_thread(
             isolated_context.run,
-
             service.run,
-
             user_id=LOCAL_USER_ID,
-
             thread_id=thread_id,
-
             request=request,
-
             agent_config=child_config,
-        )
+            provider=provider,
+            task_execution=task_execution,
+            graph_checkpointer=graph_checkpointer if task_execution is not None else None,
+            graph_loop=graph_loop,
+        ))
+        try:
+            result = await asyncio.shield(worker)
+        except asyncio.CancelledError:
+            # Blocking Sandbox workers do not stop when their wrapper is cancelled.
+            # Keep the task lease until the worker exits.
+            await asyncio.gather(worker, return_exceptions=True)
+            raise
 
         # 获取真实 Workspace Artifact。
         artifact = (
@@ -520,6 +528,55 @@ async def run_workspace_agent(
         ) from exc
 
 
-# 让业务异常作为工具错误返回给 Supervisor，
-# 而不是直接导致整个主 Agent Graph 崩溃。
-run_workspace_agent.handle_tool_error = True
+# ==================================================
+# Workspace Provider-bound Tool Factory
+# ==================================================
+
+def build_workspace_agent_tool(
+    provider: str = "deepseek",
+):
+
+    if provider not in {
+        "deepseek",
+        "vllm",
+    }:
+
+        raise ValueError(
+            f"Unsupported Workspace provider: {provider}"
+        )
+
+    async def run_workspace_agent(
+        task: str,
+        runtime: ToolRuntime,
+        source: WorkspaceToolSource | None = None,
+        restore: SnapshotReference | None = None,
+        mode: Literal["analysis", "artifact"] = "artifact",
+    ):
+
+        return await _run_workspace_agent(
+            task=task,
+            runtime=runtime,
+            source=source,
+            restore=restore,
+            mode=mode,
+            provider=provider,
+        )
+
+    run_workspace_agent.__doc__ = (
+        _run_workspace_agent.__doc__
+    )
+
+    workspace_tool = tool(
+        "run_workspace_agent",
+        response_format="content_and_artifact",
+    )(run_workspace_agent)
+
+    workspace_tool.handle_tool_error = True
+
+    return workspace_tool
+
+
+# Backward compatibility.
+run_workspace_agent = build_workspace_agent_tool(
+    provider="deepseek"
+)

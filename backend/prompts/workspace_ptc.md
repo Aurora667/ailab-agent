@@ -1,76 +1,29 @@
-# Programmatic Tool Calling
+# Workspace PTC 调用协议
 
-当前 Workspace 使用程序化工具调用模式。
+模型直接可调用 run_code 和 read_file。run_code 执行 JavaScript 编排，内部仅有下列工具（参数以动态生成的 API Reference 为准）：
 
-除需要直接获取模型语义或视觉信息的 read_file 外，所有 Workspace 工具操作均通过 run_code 执行。
+{{PTC_TOOLS}}
 
-JavaScript 负责工具编排、条件判断、循环、异常处理和中间结果传递。Python 负责实际的数据分析、文件处理、图表绘制和文档生成。
+- JavaScript 函数名是 camelCase，参数名仍按工具 schema（如 file_path）；每个异步调用使用 await。
+- read_file 是模型直接调用的原生工具，用于图片、Skill、原始附件及语义理解，在 PTC 中没有 tools.readFile。
+- PTC 内部需要读取 /workspace/ 或 /output/ 的脚本和文本时，调用 tools.readTextFile({file_path, offset, limit})，检查返回的 error、text、next_offset。文件读取不需要启动 Python。
+- run_code 为 call 模式，每次执行重新声明变量（const/let），不要引用上一轮 JavaScript 局部变量。可通过任务文件保存中间数据。
+- tools.execute 返回命令输出字符串，包含实际退出状态，直接 console.log(result)，不访问 result.content/result.artifact。其他工具按 API Reference 的真实返回结构处理。
 
-## 工具编排
+## 典型执行方式
 
-对于存在确定性依赖关系的操作，在同一次 run_code 中组合执行。
-
-例如：
+在同一 PTC 中按依赖顺序完成写脚本、执行、必要验证；独立操作按需并行。避免增加无关推理和工具调用。
 
 ```javascript
-const script = `
-print("Task execution")
+const script = String.raw`print("first\nsecond")
 `;
-
-await tools.writeFile({
-    file_path: "/workspace/process.py",
-    content: script
-});
-
-const result = await tools.execute({
-    command: "python /workspace/process.py"
-});
-
+await tools.writeFile({file_path: "/workspace/process.py", content: script});
+const result = await tools.execute({command: "python /workspace/process.py"});
 console.log(result);
 ```
 
-需要修改脚本并重新执行时，将 editFile 与 execute 合并到同一次 run_code。
+在 JavaScript 字符串中嵌入 Python 源码时保留 Python 的转义字符。String.raw 模板适用于普通脚本；若源码包含反引号或 `${...}`，使用正确转义的 JavaScript 字符串。修改已有脚本时先依据真实源码，再用 editFile 或 writeFile 更新，随后 execute。文件读写和执行路径遵循当前运行环境。
 
-根据当前执行环境使用正确的命令与路径规则。
+## 执行失败
 
-不要在每个确定性工具操作之间发起额外的模型推理。
-
-## 返回值协议
-
-通过 run_code 调用的工具返回经过桥接的业务结果，而不是原生 LangChain ToolMessage 对象。
-
-tools.execute 返回命令执行结果文本，应直接读取和输出结果，不要访问 result.content 或 result.artifact。
-
-根据实际返回值结构处理数据，不猜测不存在的字段。
-
-## 多模态与 Skill
-
-需要理解图片或读取专业 Skill 时，使用原生 read_file。
-
-不要通过 JavaScript 获取、拼接或输出图片 Base64。
-
-需要新的语义理解、视觉判断或错误修复时，允许必要的模型推理。
-
-## 执行效率
-
-优先复用可信历史结果与已有数据。
-
-在首次生成 Python 脚本时，尽量同时实现处理、保存、计算和必要验证。
-
-对于已知文件路径，不重复查询文件是否存在。
-
-不主动提高任务精度，不重复检查已通过验证的属性。
-
-工具结果只保留当前任务所需的信息。
-
-## 文件交付
-
-Workspace Agent 负责生成真实文件并保存到 /output/。
-
-File ID、Task ID、Artifact 元数据与下载地址由上层 Task Service 统一生成。
-
-不得自行构造 File ID，不得通过 ls 查询尚未生成的文件引用。
-
-analysis 模式在获得可靠结论后直接回答，不强制调用 run_code。
-
-artifact 模式在真实生成产物且必要验证通过后，及时结束工具调用。
+非零退出码或工具错误时，读取真实错误，停止依赖该结果的后续操作，在下一轮修正具体原因并验证。不要只重新执行同一个失败程序；涉及外部副作用时先确认已完成操作。连续三个 PTC 批次执行失败后任务会停止并保留断点。PTC 中无需额外模拟状态或构造错误。

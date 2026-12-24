@@ -11,11 +11,14 @@ AILab RAG - 知识库文件下载接口。
 """
 
 from pathlib import Path
+import json
+import re
 from api.mcp_api import router as mcp_router
 from fastapi import FastAPI, APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from api.skills_api import router as skills_router
-from rag.config import DOCUMENTS_DIR
+from rag.text.config import DOCUMENTS_DIR
+from rag.multimodal.config import PDF_DOCUMENTS_DIR
 from api.files_api import router as workspace_router
 
 # --------------------------------------------------
@@ -51,6 +54,12 @@ DOCUMENT_REGISTRY: dict[str, str] = {
 
 def resolve_document_path(doc_id: str) -> Path:
     """安全地定位已登记的原始 Markdown 文件。"""
+    if re.fullmatch(r"pdf-[0-9a-f]{12}", doc_id):
+        folder, manifest = resolve_pdf_document(doc_id)
+        file_path = (folder / manifest["source_file"]).resolve()
+        if file_path.parent != folder or file_path.suffix.lower() != ".pdf" or not file_path.is_file():
+            raise HTTPException(status_code=404, detail="PDF source not found.")
+        return file_path
 
     file_name = DOCUMENT_REGISTRY.get(doc_id)
 
@@ -91,6 +100,20 @@ def resolve_document_path(doc_id: str) -> Path:
     return file_path
 
 
+def resolve_pdf_document(doc_id: str) -> tuple[Path, dict]:
+    if not re.fullmatch(r"pdf-[0-9a-f]{12}", doc_id):
+        raise HTTPException(status_code=404, detail="PDF not found.")
+    root = PDF_DOCUMENTS_DIR.resolve()
+    folder = (root / doc_id).resolve()
+    manifest_path = folder / "chunks.json"
+    if folder.parent != root or not manifest_path.is_file():
+        raise HTTPException(status_code=404, detail="PDF not found.")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("doc_id") != doc_id:
+        raise HTTPException(status_code=404, detail="PDF not found.")
+    return folder, manifest
+
+
 # --------------------------------------------------
 # 4. 原始文档下载接口
 # --------------------------------------------------
@@ -104,12 +127,25 @@ def download_document(doc_id: str):
     # 返回文件附件
     return FileResponse(
         path=file_path,
-        filename=DOCUMENT_REGISTRY[doc_id],
-        media_type="text/markdown",
+        filename=file_path.name,
+        media_type="application/pdf" if file_path.suffix.lower() == ".pdf" else "text/markdown",
         headers={
             "Cache-Control": "no-store",
         },
     )
+
+
+@router.get("/documents/{doc_id}/assets/{asset_name}")
+def get_document_asset(doc_id: str, asset_name: str):
+    folder, manifest = resolve_pdf_document(doc_id)
+    registered = {Path(chunk["asset"]).name for chunk in manifest["chunks"] if chunk.get("asset")}
+    if asset_name not in registered:
+        raise HTTPException(status_code=404, detail="Knowledge asset not found.")
+    root = (folder / "assets").resolve()
+    path = (root / asset_name).resolve()
+    if path.parent != root or path.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"} or not path.is_file():
+        raise HTTPException(status_code=404, detail="Knowledge asset not found.")
+    return FileResponse(path, headers={"Cache-Control": "public, max-age=3600"})
 
 
 # --------------------------------------------------

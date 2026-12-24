@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useStreamContext } from "@/providers/Stream";
+import { durableRunOptions } from "@/lib/durable-run-options";
 
 
 // ==========================================================
@@ -252,7 +253,7 @@ export function HITLApproval() {
           "updates"
         ],
         streamSubgraphs: false,
-        streamResumable: true
+        ...durableRunOptions,
       });
     } catch (err) {
       setError(

@@ -10,6 +10,7 @@ import { useQueryState } from "nuqs";
 import { constructOpenInStudioURL, buildDecisionFromState } from "../utils";
 import { Decision, HITLRequest, DecisionType, ActionRequest } from "../types";
 import { useStreamContext } from "@/providers/Stream";
+import { durableRunOptions } from "@/lib/durable-run-options";
 
 interface ThreadActionsViewProps {
   interrupt: Interrupt<HITLRequest>;
@@ -181,6 +182,7 @@ export function ThreadActionsView({
           command: {
             resume: { decisions: allDecisions },
           },
+          ...durableRunOptions,
         },
       );
 
@@ -228,6 +230,7 @@ export function ThreadActionsView({
           command: {
             resume: { decisions: allDecisions },
           },
+          ...durableRunOptions,
         },
       );
 

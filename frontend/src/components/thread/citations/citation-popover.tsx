@@ -1,6 +1,37 @@
 "use client";
 
-import type { CitationDocument } from "./types";
+import type { CitationDocument, CitationEvidence } from "./types";
+
+export function buildAssetUrl(evidence: CitationEvidence, apiBaseUrl: string): string | null {
+  const prefix = `/knowledge/documents/${encodeURIComponent(evidence.doc_id)}/assets/`;
+  const path = evidence.asset_path;
+  if (!path?.startsWith(prefix) || !/^[a-zA-Z0-9_-]+\.(png|jpe?g|webp)$/i.test(path.slice(prefix.length))) return null;
+  try {
+    const base = new URL(apiBaseUrl);
+    if (base.protocol !== "http:" && base.protocol !== "https:") return null;
+    return new URL(path, base).toString();
+  } catch {
+    return null;
+  }
+}
+
+export function CitationFigures({ documents, apiBaseUrl }: Pick<CitationPopoverProps, "documents" | "apiBaseUrl">) {
+  const figures = documents.flatMap(document => document.evidences).filter(evidence => evidence.content_type === "figure" && evidence.asset_path);
+  if (!figures.length) return null;
+  return <span className="my-3 block space-y-3">
+    {figures.map(evidence => {
+      const url = buildAssetUrl(evidence, apiBaseUrl);
+      if (!url) return null;
+      return <span key={evidence.chunk_id} className="block overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-700">
+        <a href={url} target="_blank" rel="noreferrer" className="block p-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt={evidence.quote || "论文图片"} className="mx-auto max-h-[560px] max-w-full object-contain" loading="lazy" />
+        </a>
+        <span className="block border-t border-zinc-100 px-3 py-2 text-xs leading-relaxed text-zinc-600">{evidence.quote}</span>
+      </span>;
+    })}
+  </span>;
+}
 
 
 // ============================================================
@@ -175,10 +206,9 @@ export function CitationPopover({
                 dark:text-zinc-400
               "
             >
-              {document.doc_id}
-              {" · "}
-              v{document.version}
-              {" · Markdown"}
+              {document.file_name.toLowerCase().endsWith(".pdf")
+                ? document.file_name
+                : `${document.doc_id} · v${document.version} · Markdown`}
             </span>
 
             {/* 同一文档可以包含多个证据 */}
@@ -197,11 +227,7 @@ export function CitationPopover({
                 >
                   {evidence.section}
                   {" · "}
-                  第 {evidence.start_line}
-                  {evidence.start_line !== evidence.end_line
-                    ? `–${evidence.end_line}`
-                    : ""}
-                  行
+                  {evidence.page ? `第 ${evidence.page} 页` : `第 ${evidence.start_line}${evidence.start_line !== evidence.end_line ? `–${evidence.end_line}` : ""} 行`}
                 </span>
 
                 <span

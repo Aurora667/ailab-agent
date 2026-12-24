@@ -25,8 +25,8 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
 
 
-from rag.config import RETRIEVAL_TOP_K
-from rag.function_05_retriever import KnowledgeRetriever
+from rag.text.config import RETRIEVAL_TOP_K
+from rag.text.function_05_retriever import KnowledgeRetriever
 
 
 # --------------------------------------------------

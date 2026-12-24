@@ -215,6 +215,27 @@ export async function GET(request: Request) {
   const threadId =
     url.searchParams.get("threadId");
 
+  const view = url.searchParams.get("view");
+  if (view === "executions" || view === "execution-events") {
+    if (!threadId || !SCOPE_PATTERN.test(threadId)) {
+      return errorResponse("Invalid thread ID", 400);
+    }
+    try {
+      const after = url.searchParams.get("after") ?? "0";
+      if (!/^\d+$/.test(after)) return errorResponse("Invalid event cursor", 400);
+      const suffix = view === "execution-events" ? `execution-events?after=${after}` : "executions";
+      const response = await fetch(`${BACKEND}/workspace/threads/${threadId}/${suffix}`, {
+        headers: { "X-Workspace-Token": token },
+        cache: "no-store",
+        redirect: "error",
+        signal: request.signal,
+      });
+      return forwardResponse(response);
+    } catch {
+      return errorResponse("Task status unavailable", 502);
+    }
+  }
+
   const fileId =
     url.searchParams.get("fileId");
 

@@ -90,6 +90,10 @@ class MilvusVectorStore:
         self.index_type = MILVUS_INDEX_TYPE
 
         self.index_name = "embedding_index"
+        self.embedding_model = DASHSCOPE_EMBEDDING_MODEL
+        self.varchar_fields = dict(VARCHAR_FIELDS)
+        self.location_fields = ["start_line", "end_line"]
+        self.output_fields = [*self.varchar_fields, *self.location_fields]
 
         self.client = MilvusClient(
             uri=MILVUS_URI,
@@ -111,7 +115,7 @@ class MilvusVectorStore:
         # 1. 添加原有 VARCHAR 字段
         # --------------------------------------------------
 
-        for name, max_length in VARCHAR_FIELDS.items():
+        for name, max_length in self.varchar_fields.items():
 
             field_params = {
                 "field_name": name,
@@ -139,15 +143,8 @@ class MilvusVectorStore:
         # 2. 原文定位字段
         # --------------------------------------------------
 
-        schema.add_field(
-            field_name="start_line",
-            datatype=DataType.INT64,
-        )
-
-        schema.add_field(
-            field_name="end_line",
-            datatype=DataType.INT64,
-        )
+        for field in self.location_fields:
+            schema.add_field(field_name=field, datatype=DataType.INT64)
 
         # --------------------------------------------------
         # 3. Dense Vector
@@ -248,7 +245,7 @@ class MilvusVectorStore:
         }
 
         expected_fields = set(
-            OUTPUT_FIELDS + ["embedding"]
+            self.output_fields + ["embedding"]
         )
 
         if self.bm25_enabled:
@@ -444,18 +441,18 @@ class MilvusVectorStore:
 
         self._validate_vector(vector)
 
-        entity = asdict(chunk)
+        entity = {k: v for k, v in asdict(chunk).items() if k in self.output_fields}
 
         entity["embedding_text"] = chunk.embedding_text
 
         entity["embedding_model"] = (
-            DASHSCOPE_EMBEDDING_MODEL
+            self.embedding_model
         )
 
         entity["embedding"] = vector
 
         # 检查字符串字段长度
-        for name, max_length in VARCHAR_FIELDS.items():
+        for name, max_length in self.varchar_fields.items():
 
             value = entity[name]
 
@@ -549,23 +546,27 @@ class MilvusVectorStore:
         self,
         query_vector: list[float],
         top_k: int = RETRIEVAL_TOP_K,
+        content_type: str | None = None,
     ) -> list[dict]:
 
         self._validate_vector(query_vector)
 
         if top_k <= 0:
             raise ValueError("top_k must be positive.")
+        if content_type is not None and content_type not in {"text", "figure", "table", "formula"}:
+            raise ValueError("Invalid content type")
 
         results = self.client.search(
             collection_name=self.collection_name,
             data=[query_vector],
             anns_field="embedding",
             limit=top_k,
+            filter=f'content_type == "{content_type}"' if content_type else "",
             search_params={
                 "metric_type": self.metric_type,
                 "params": {},
             },
-            output_fields=OUTPUT_FIELDS,
+            output_fields=self.output_fields,
             consistency_level="Strong",
             timeout=MILVUS_TIMEOUT,
         )
@@ -611,7 +612,7 @@ class MilvusVectorStore:
                 "params": {},
             },
 
-            output_fields=OUTPUT_FIELDS,
+            output_fields=self.output_fields,
 
             consistency_level="Strong",
 

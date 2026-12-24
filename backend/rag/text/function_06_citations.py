@@ -143,6 +143,14 @@ def build_citations(
                 chunk.doc_id
             ),
         }
+        if chunk.page:
+            evidence = citations[citation_id]
+            evidence.update(page=chunk.page, content_type=chunk.content_type)
+            if chunk.asset_name:
+                evidence["asset_path"] = (
+                    f"/knowledge/documents/{quote(chunk.doc_id, safe='')}/assets/"
+                    f"{quote(chunk.asset_name, safe='')}"
+                )
 
     return citations
 
@@ -169,6 +177,10 @@ def build_context(
             "section": evidence["section"],
             "content": evidence["quote"],
         })
+        if evidence.get("page"):
+            evidence_list[-1].update(page=evidence["page"], content_type=evidence["content_type"])
+            if evidence.get("asset_path"):
+                evidence_list[-1]["has_image"] = True
 
     return json.dumps(
         evidence_list,

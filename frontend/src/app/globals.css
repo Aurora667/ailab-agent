@@ -9,25 +9,25 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: #f7faf9;
+  --foreground: #20363a;
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
+  --primary: #17776e;
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
+  --secondary: #e9f1ef;
   --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
+  --muted: #edf3f1;
+  --muted-foreground: #60777b;
+  --accent: #e6f2ef;
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.87 0 0);
+  --border: #dbe6e3;
+  --input: #dbe6e3;
+  --ring: #7caeaa;
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -42,6 +42,40 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.87 0 0);
+}
+
+.ailab-mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  color: #f4fffc;
+  background: linear-gradient(145deg, #218e82 0%, #145d62 100%);
+  box-shadow: inset 0 1px 0 #ffffff34, 0 3px 9px #174e4d22;
+}
+
+.ailab-mark svg { width: 57%; height: 57%; }
+.ailab-brand-subtitle { font-size: 9px; font-weight: 600; letter-spacing: .12em; opacity: .67; }
+.ailab-sidebar { background: #15373e; color: #e5f0ee; }
+.ailab-sidebar .ailab-mark { background: #2e8176; box-shadow: inset 0 1px 0 #a9e2d64a; }
+.ailab-welcome-intro { position: relative; overflow: hidden; padding: 28px 30px 30px; border: 1px solid #d9e8e4; border-radius: 19px; background: linear-gradient(108deg, #f0f8f4 0%, #f0f8f4 48%, #def1ec 100%); }
+.ailab-omics-pattern { position: absolute; inset: 0 0 0 45%; pointer-events: none; opacity: .71; background-image: radial-gradient(circle at 13px 13px, #5b9a9299 2px, transparent 2.5px), radial-gradient(circle at 13px 13px, #7db6a92e 4px, transparent 4.5px); background-size: 26px 26px, 52px 52px; mask-image: radial-gradient(ellipse at 70% 50%, #000 0%, #0009 42%, transparent 79%); transform: skewY(-15deg) scale(1.25); }
+.ailab-workflow-card { min-height: 109px; cursor: pointer; border: 1px solid #dbe6e3; border-radius: 13px; background: #fff; padding: 15px; transition: border-color .15s, box-shadow .15s, background .15s; }
+.ailab-workflow-card:hover { border-color: #8dbcb2; background: #fcfffd; box-shadow: 0 5px 16px #244a3810; }
+.ailab-composer { background: #fff; border: 1px solid #cbded9; box-shadow: 0 8px 28px #244a3810, 0 1px 3px #244a3806; }
+.ailab-composer:focus-within { border-color: #8ebbb1; box-shadow: 0 8px 28px #244a3812, 0 0 0 3px #17776e0c; }
+.ailab-empty-scroll { justify-content: safe center; }
+@media(max-width: 639px) {
+  .ailab-empty-scroll { justify-content: flex-start; }
+  .ailab-welcome-intro {padding: 20px 19px;}
+  .ailab-omics-pattern {opacity: .32; inset-inline-start: 30%;}
+  .ailab-workflow-card {position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr); grid-template-rows: 1fr 1fr; column-gap: 8px; align-items: center; min-height: 68px; padding: 10px 30px 10px 11px;}
+  .ailab-workflow-card > div {grid-column: 1; grid-row: 1 / span 2;}
+  .ailab-workflow-card > div > svg {position: absolute; right: 12px; top: calc(50% - 8px);}
+  .ailab-workflow-card > span {grid-column: 2; margin-top: 0;}
+  .ailab-workflow-card > span:nth-child(2) {align-self: end;}
+  .ailab-workflow-card > span:nth-child(3) {align-self: start;}
 }
 
 .dark {

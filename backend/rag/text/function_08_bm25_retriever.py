@@ -39,6 +39,7 @@ def retrieve_bm25(
             hit,
             rank,
             source="bm25",
+            embedding_model=store.embedding_model,
         )
         for rank, hit in enumerate(
             hits,

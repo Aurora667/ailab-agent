@@ -24,6 +24,7 @@ import {
 } from "./citations/citation-parser";
 
 import { CitationChip } from "./citations/citation-chip";
+import { CitationFigures } from "./citations/citation-popover";
 
 import "katex/dist/katex.min.css";
 
@@ -405,10 +406,10 @@ function CitationSpan({
     ) {
 
       return (
-        <CitationChip
-          documents={citation.documents}
-          apiBaseUrl={apiBaseUrl}
-        />
+        <>
+          <CitationChip documents={citation.documents} apiBaseUrl={apiBaseUrl} />
+          <CitationFigures documents={citation.documents} apiBaseUrl={apiBaseUrl} />
+        </>
       );
     }
 

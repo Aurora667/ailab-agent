@@ -88,7 +88,13 @@ function isCitationEvidence(
   }
 
   // 校验原文行号
-  if (
+  const isPdf = /^pdf-[0-9a-f]{12}$/.test(evidence.doc_id);
+  if (isPdf) {
+    if (!Number.isInteger(evidence.page) || (evidence.page ?? 0) < 1 ||
+      !["text", "figure", "table", "formula"].includes(evidence.content_type ?? "")) {
+      return false;
+    }
+  } else if (
     !Number.isInteger(evidence.start_line) ||
     !Number.isInteger(evidence.end_line) ||
     evidence.start_line < 1 ||
@@ -107,7 +113,7 @@ function isCitationEvidence(
   }
 
   // 校验文档 ID
-  if (!/^[A-Z]+-\d+$/.test(evidence.doc_id)) {
+  if (!isPdf && !/^[A-Z]+-\d+$/.test(evidence.doc_id)) {
     return false;
   }
 
@@ -120,6 +126,13 @@ function isCitationEvidence(
     evidence.download_path !== expectedPath
   ) {
     return false;
+  }
+  if (evidence.asset_path !== undefined) {
+    const prefix = `/knowledge/documents/${encodeURIComponent(evidence.doc_id)}/assets/`;
+    if (!isPdf || typeof evidence.asset_path !== "string" || !evidence.asset_path.startsWith(prefix) ||
+      !/^[a-zA-Z0-9_-]+\.(png|jpe?g|webp)$/i.test(evidence.asset_path.slice(prefix.length))) {
+      return false;
+    }
   }
 
   return true;
@@ -432,8 +445,9 @@ export function getCitationLabel(
     return "";
   }
 
-  const firstDocument =
-    documents[0].doc_id;
+  const firstDocument = documents[0].file_name.toLowerCase().endsWith(".pdf")
+    ? documents[0].file_name
+    : documents[0].doc_id;
 
   if (documents.length === 1) {
     return firstDocument;

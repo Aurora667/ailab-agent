@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 
 RAG_DIR = Path(__file__).resolve().parent
 
-BACKEND_DIR = RAG_DIR.parent
+BACKEND_DIR = RAG_DIR.parent.parent
 
 PROJECT_DIR = BACKEND_DIR.parent
 
@@ -200,4 +200,4 @@ def validate_embedding_config() -> None:
 
 EMBEDDING_DIMENSION = 1024
 
-MILVUS_INDEX_TYPE = "FLAT"    
+MILVUS_INDEX_TYPE = "FLAT"

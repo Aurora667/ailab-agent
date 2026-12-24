@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { AILabBrand } from "../research-brand";
 import { useThreads } from "@/providers/Thread";
 import { useStreamContext } from "@/providers/Stream";
 import { Thread } from "@langchain/langgraph-sdk";
@@ -23,6 +24,7 @@ import {
   X,
   Loader2,
   SquarePen,
+  MessageSquare,
 } from "lucide-react";
 
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -101,7 +103,7 @@ function ThreadList({
   return (
     <>
       {/* 历史会话列表 */}
-      <div className="flex h-full w-full flex-col items-start justify-start gap-2 overflow-y-scroll [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 [&::-webkit-scrollbar-track]:bg-transparent">
+      <div className="flex h-full w-full flex-col items-start justify-start gap-1 overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#41636a] [&::-webkit-scrollbar-track]:bg-transparent">
 
         {threads.map((t) => {
           let itemText = t.thread_id;
@@ -127,12 +129,12 @@ function ThreadList({
               className={`
                 group
                 flex w-full min-w-0 items-center gap-1
-                rounded-md px-1
+                rounded-lg px-1
                 transition-colors duration-150
-                hover:bg-gray-100
+                hover:bg-[#26474e]
                 ${view !== "skills" && threadId === t.thread_id
-                  ? "bg-gray-100"
-                  : ""}
+                  ? "bg-[#28565a] text-white"
+                  : "text-[#bad0cf]"}
               `}
             >
 
@@ -143,8 +145,8 @@ function ThreadList({
                 className="
                   min-w-0 flex-1
                   items-center justify-start
-                  text-left font-normal
-                  hover:bg-transparent
+                  text-left text-[13px] font-normal text-inherit
+                  hover:bg-transparent hover:text-white
                 "
                 disabled={deletingId !== null}
                 onClick={(e) => {
@@ -162,6 +164,7 @@ function ThreadList({
 
                 }}
               >
+                <MessageSquare className="size-3.5 shrink-0 opacity-65" strokeWidth={1.7} />
                 <p className="min-w-0 truncate text-ellipsis">
                   {itemText}
                 </p>
@@ -196,9 +199,9 @@ function ThreadList({
 
                   transition-opacity duration-150
 
-                  text-gray-400
-                  hover:bg-red-50
-                  hover:text-red-600
+                  text-[#9ab8b7]
+                  hover:bg-[#573e43]
+                  hover:text-[#ffb7b7]
                 "
                 onClick={(e) => {
                   e.preventDefault();
@@ -448,7 +451,7 @@ function ThreadList({
 
 function ThreadHistoryLoading() {
   return (
-    <div className="flex h-full w-full flex-col items-start justify-start gap-2 overflow-y-scroll [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 [&::-webkit-scrollbar-track]:bg-transparent">
+    <div className="flex h-full w-full flex-col items-start justify-start gap-1 overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#41636a] [&::-webkit-scrollbar-track]:bg-transparent">
 
       {Array.from({ length: 30 }).map((_, i) => (
         <Skeleton
@@ -531,10 +534,10 @@ export default function ThreadHistory({
         h-11 w-full
         justify-start gap-3
         rounded-lg px-3
-        text-sm font-medium
-        text-gray-800
+        text-sm font-semibold
+        bg-[#2d8176] text-white
         transition-colors duration-150
-        hover:bg-gray-200/70
+        hover:bg-[#399489] hover:text-white
       "
     >
       <SquarePen className="size-[18px] shrink-0" />
@@ -564,14 +567,14 @@ const skillMarketButton = (
     aria-current={isSkillsView ? "page" : undefined}
     onClick={handleOpenSkills}
     className={`
-      h-11 w-full
+      mt-2 h-11 w-full
       justify-start gap-3
       rounded-lg px-3
       text-sm font-medium
-      text-gray-800
+      text-[#d3e6e3]
       transition-colors duration-150
-      hover:bg-gray-200/70
-      ${isSkillsView ? "bg-gray-200/80" : ""}
+      hover:bg-[#2a5258] hover:text-white
+      ${isSkillsView ? "bg-[#2a5258] text-white" : ""}
     `}
   >
 
@@ -591,29 +594,21 @@ const skillMarketButton = (
         className="
           hidden h-screen w-[300px] shrink-0
           flex-col overflow-hidden
-          border-r border-gray-200
-          bg-[#f9f9f9]
+          ailab-sidebar border-r border-[#2b494e]
           lg:flex
         "
       >
         {/* 固定顶部区域 */}
-        <div className="shrink-0 px-3 pt-3 pb-2">
+        <div className="shrink-0 px-4 pt-5 pb-3">
 
           {/* 顶部品牌和折叠按钮 */}
           <div
             className="
-              mb-4 flex items-center
-              justify-between px-2
+              mb-7 flex items-center
+              justify-between gap-3 px-1
             "
           >
-            <h1
-              className="
-                text-lg font-semibold
-                tracking-tight text-gray-900
-              "
-            >
-              Agent Chat
-            </h1>
+            <AILabBrand />
 
             <Button
               type="button"
@@ -623,9 +618,9 @@ const skillMarketButton = (
               aria-label="收起侧边栏"
               className="
                 h-8 w-8 rounded-lg
-                text-gray-500
-                hover:bg-gray-200
-                hover:text-gray-900
+                text-[#a5c0c0]
+                hover:bg-[#2b5056]
+                hover:text-white
               "
               onClick={() =>
                 setChatHistoryOpen((p) => !p)
@@ -647,18 +642,18 @@ const skillMarketButton = (
         </div>
 
         {/* 历史会话区域标题 */}
-        <div className="shrink-0 px-5 pt-5 pb-2">
-          <h2 className="text-xs font-medium text-gray-500">
+        <div className="shrink-0 px-5 pt-4 pb-3">
+          <h2 className="text-[11px] font-medium tracking-wide text-[#8cafae]">
             历史会话
           </h2>
         </div>
 
         {/* 独立滚动的历史会话区域 */}
-        <div className="min-h-0 flex-1 px-2 pb-3">
+        <div className="min-h-0 flex-1 px-3 pb-5">
           {threadsLoading ? (
             <ThreadHistoryLoading />
           ) : threads.length === 0 ? (
-            <div className="px-3 py-6 text-center text-sm text-gray-400">
+            <div className="px-3 py-6 text-center text-sm text-[#8cafae]">
               暂无历史会话
             </div>
           ) : (
@@ -685,12 +680,12 @@ const skillMarketButton = (
             className="
               flex h-full flex-col
               gap-0 overflow-hidden
-              bg-[#f9f9f9]
+              ailab-sidebar
               lg:hidden
             "
           >
             <SheetHeader>
-              <SheetTitle>Agent Chat</SheetTitle>
+              <SheetTitle className="text-white"><AILabBrand /></SheetTitle>
             </SheetHeader>
 
             {/* 新建聊天入口 */}
@@ -702,7 +697,7 @@ const skillMarketButton = (
 
             {/* 历史会话标题 */}
             <div className="shrink-0 px-5 pt-6 pb-2">
-              <h2 className="text-xs font-medium text-gray-500">
+              <h2 className="text-[11px] font-medium tracking-wide text-[#8cafae]">
                 历史会话
               </h2>
             </div>
@@ -712,7 +707,7 @@ const skillMarketButton = (
               {threadsLoading ? (
                 <ThreadHistoryLoading />
               ) : threads.length === 0 ? (
-                <div className="px-3 py-6 text-center text-sm text-gray-400">
+                <div className="px-3 py-6 text-center text-sm text-[#8cafae]">
                   暂无历史会话
                 </div>
               ) : (
